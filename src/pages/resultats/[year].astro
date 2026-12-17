@@ -1,0 +1,75 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+type Row = { name: string; position: number; score?: number };
+type Archive = {
+  year: number;
+  winners: Record<string, string | null>;
+  trail: Row[];
+  mk: Row[];
+  blocs: Row[];
+  combined: Record<string, Row[]>;
+};
+
+export function getStaticPaths() {
+  const files = import.meta.glob<Archive>('../../data/results/*.json', { eager: true, import: 'default' });
+  return Object.values(files).map(archive => ({ params: { year: String(archive.year) }, props: { archive } }));
+}
+
+const { archive } = Astro.props as { archive: Archive };
+
+const LABELS: Record<string, string> = {
+  super_combine: 'Super Combiné', vitesse: 'Vitesse', sportif: 'Sportif', technique: 'Technique',
+  trail: 'Trail', mk: 'Mario Kart', blocs: 'Blocs',
+};
+
+const rankings = [
+  { title: 'Trail', rows: archive.trail },
+  { title: 'Mario Kart', rows: archive.mk },
+  { title: 'Blocs', rows: archive.blocs },
+  ...['vitesse', 'sportif', 'technique', 'super_combine']
+    .filter(key => archive.combined[key]?.length)
+    .map(key => ({ title: key === 'super_combine' ? 'Super Combiné' : `Combiné ${LABELS[key]}`, rows: archive.combined[key] })),
+];
+---
+
+<Layout title={`La Compét' ${archive.year}`} description={`Résultats de la compét' ${archive.year} — Slick Lough`}>
+  <div class="page-container max-w-4xl">
+    <h1 class="page-title">La Compét' {archive.year}</h1>
+
+    <div class="card mb-6">
+      <h2 class="font-mono font-bold text-amber-600 mb-3">🏆 Gagnant·e·s du tirage</h2>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {Object.entries(LABELS).filter(([key]) => archive.winners[key]).map(([key, label]) => (
+          <div class="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <p class="text-xs text-amber-500">{label}</p>
+            <p class="font-semibold text-sm text-amber-800">{archive.winners[key]}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-6">
+      {rankings.map(({ title, rows }) => (
+        <div class="card">
+          <h2 class="font-mono font-bold text-vert mb-4">{title}</h2>
+          <table class="w-full text-sm">
+            <tbody>
+              {rows.map(r => (
+                <tr class="border-b border-gray-100 last:border-0">
+                  <td class="py-2 pr-3 font-mono text-gray-400 w-8">{r.position}</td>
+                  <td class="py-2 font-medium">{r.name}</td>
+                  {r.score !== undefined && <td class="py-2 text-right text-gray-500">{r.score} pts</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+
+    <p class="mt-8 text-center">
+      <a href="/resultats" class="text-sm text-vert hover:underline">← La compét' en cours</a>
+    </p>
+  </div>
+</Layout>
