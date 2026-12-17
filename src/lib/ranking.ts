@@ -44,41 +44,23 @@ export function toMidRanks(items: RawRanking[]): RawRanking[] {
   return out;
 }
 
-// Each place is worth LOTTERY_RATIO times the next one, so the 1st gets about
-// 1 − 1/ratio (25%) of the points whatever the group size.
+// Lottery weight: LOTTERY_RATIO ** -rank, so each place is worth the ratio times
+// the next one and the 1st gets about 1 − 1/ratio (25%) whatever the group size.
+// Ranks may be fractional, or below 1 after the gender bonus: same formula.
 export const LOTTERY_RATIO = 4 / 3;
 
-// Lottery points of a sorted, mid-ranked list. Last place: 1 point.
-// Tied people share the points of the places they span.
-export function computeLotteryPoints(sortedItems: RawRanking[]): number[] {
-  const n = sortedItems.length;
-  const pts = new Array(n).fill(0);
-  let i = 0;
-  while (i < n) {
-    let j = i + 1;
-    while (j < n && sortedItems[j].rank === sortedItems[i].rank) j++;
-    let sum = 0;
-    for (let k = i; k < j; k++) sum += LOTTERY_RATIO ** (n - 1 - k);
-    for (let k = i; k < j; k++) pts[k] = sum / (j - i);
-    i = j;
-  }
-  return pts;
-}
-
-// Mid-ranked list → lottery probability (%) per person.
-// The workshop ×2 bonus applies to the person only, not to tied partners.
-export function lotteryProbs(midRanked: RawRanking[], atelierSet: Set<string>) {
-  const basePts = computeLotteryPoints(midRanked);
-  const pts = basePts.map((p, i) => atelierSet.has(midRanked[i].username) ? p * 2 : p);
+// Ranked list → lottery probability (%) per person, with the workshop ×2 bonus
+export function lotteryProbs(ranked: RawRanking[], atelierSet: Set<string>) {
+  const pts = ranked.map(r => LOTTERY_RATIO ** -r.rank * (atelierSet.has(r.username) ? 2 : 1));
   const total = pts.reduce((s, p) => s + p, 0);
-  return midRanked.map((r, i) => ({ username: r.username, rank: r.rank, prob: pts[i] / total * 100 }));
+  return ranked.map((r, i) => ({ username: r.username, rank: r.rank, prob: pts[i] / total * 100 }));
 }
 
 // Gender correction ("la magie"):
 // Δ = avg(median diff, mean diff) in percentile space (F − M)
 // Δ > 0 → F disadvantaged ; Δ < 0 → M disadvantaged
 // boost = |Δ| × min(2·n, N) where n = size of the disadvantaged subgroup
-// adjustedRank_disadvantaged = rank − boost
+// adjustedRank_disadvantaged = rank − boost, i.e. lottery weight × ratio^boost
 export function applyGenderCorrection(
   rankings: RawRanking[],
   genderMap: RankingCtx['genderMap'],
@@ -100,9 +82,8 @@ export function applyGenderCorrection(
   }));
 }
 
-// Full adjustment: mid-ranks → gender correction → re-sort → lottery probs
-//   rawAdj   = rank right after the gender boost (before re-sorting)
-//   trueRank = re-sorted mid-rank used for the probability
+// Mid-ranks → gender correction → lottery probs, best first.
+// rawAdj is the corrected rank, used as is (not re-sorted into places).
 export function computeAdjusted(
   rawRankings: RawRanking[],
   { genderMap, atelierSet }: RankingCtx,
@@ -113,12 +94,10 @@ export function computeAdjusted(
   const corrected = applyGender
     ? applyGenderCorrection(midRanked, genderMap)
     : midRanked.map(r => ({ username: r.username, trueRank: r.rank }));
-  const rawAdjMap = Object.fromEntries(corrected.map(r => [r.username, r.trueRank]));
-  const sortedMid = toMidRanks(corrected.map(r => ({ username: r.username, rank: r.trueRank })));
-  return lotteryProbs(sortedMid, atelierSet).map(p => ({
+  const sorted = corrected.map(r => ({ username: r.username, rank: r.trueRank })).sort((a, b) => a.rank - b.rank);
+  return lotteryProbs(sorted, atelierSet).map(p => ({
     username: p.username,
-    rawAdj: rawAdjMap[p.username],
-    trueRank: p.rank,
+    rawAdj: p.rank,
     prob: p.prob.toFixed(3),
   }));
 }
@@ -139,7 +118,7 @@ export function computeCombined(
     const nEvent = eventRanks.length;
     const applyGender = applyGenderArr ? applyGenderArr[idx] !== false : true;
     const adjusted = computeAdjusted(eventRanks, ctx, applyGender);
-    const adjustedMap = Object.fromEntries(adjusted.map(r => [r.username, r.trueRank]));
+    const adjustedMap = Object.fromEntries(adjusted.map(r => [r.username, r.rawAdj]));
     return common.map(username => ({
       username,
       norm: (adjustedMap[username] ?? nEvent) * (nCombined / nEvent),

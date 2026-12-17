@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toMidRanks, withTiePos, computeLotteryPoints, LOTTERY_RATIO, lotteryProbs,
+  toMidRanks, withTiePos, LOTTERY_RATIO, lotteryProbs,
   applyGenderCorrection, computeAdjusted, computeCombined, computeBlocsScores, rankBlocsScores,
 } from '../src/lib/ranking.ts';
 import { resolveGroupDraw } from '../src/lib/lottery.ts';
@@ -18,25 +18,30 @@ test('tied scores share a position', () => {
   assert.deepEqual(out.map(r => r.pos), [1, 2, 2, 4]);
 });
 
-test('lottery points: each place is worth the ratio times the next', () => {
-  const pts = computeLotteryPoints(ranks(['a', 1], ['b', 2], ['c', 3], ['d', 4]));
-  assert.equal(pts[3], 1);
-  for (let i = 0; i < 3; i++) assert.ok(Math.abs(pts[i] / pts[i + 1] - LOTTERY_RATIO) < 1e-9);
+const prob = (list: { username: string; prob: number | string }[], u: string) => +list.find(p => p.username === u)!.prob;
+
+test('each place is worth the ratio times the next', () => {
+  const out = lotteryProbs(ranks(['a', 1], ['b', 2], ['c', 3]), new Set());
+  assert.ok(Math.abs(prob(out, 'a') / prob(out, 'b') - LOTTERY_RATIO) < 1e-9);
+  assert.ok(Math.abs(prob(out, 'b') / prob(out, 'c') - LOTTERY_RATIO) < 1e-9);
 });
 
-test('tied people share the points of their places', () => {
-  const plain = computeLotteryPoints(ranks(['a', 1], ['b', 2], ['c', 3], ['d', 4]));
-  const tied = computeLotteryPoints(ranks(['a', 1], ['b', 2.5], ['c', 2.5], ['d', 4]));
-  assert.equal(tied[1], tied[2]);
-  assert.ok(Math.abs(tied[1] + tied[2] - plain[1] - plain[2]) < 1e-9);
+test('tied people get the same chance', () => {
+  const out = lotteryProbs(ranks(['a', 1], ['b', 2.5], ['c', 2.5], ['d', 4]), new Set());
+  assert.equal(prob(out, 'b'), prob(out, 'c'));
 });
 
 test('the 1st share barely depends on the group size', () => {
-  const share = (n: number) => {
-    const pts = computeLotteryPoints(Array.from({ length: n }, (_, i) => ({ username: 'p' + i, rank: i + 1 })));
-    return pts[0] / pts.reduce((s, p) => s + p, 0);
-  };
-  for (const n of [10, 20, 30]) assert.ok(Math.abs(share(n) - (1 - 1 / LOTTERY_RATIO)) < 0.02, `n=${n}`);
+  for (const n of [10, 20, 30]) {
+    const out = lotteryProbs(Array.from({ length: n }, (_, i) => ({ username: 'p' + i, rank: i + 1 })), new Set());
+    assert.ok(Math.abs(out[0].prob / 100 - (1 - 1 / LOTTERY_RATIO)) < 0.02, `n=${n}`);
+  }
+});
+
+test('the gender bonus also helps a disadvantaged leader', () => {
+  const r = ranks(['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', 5], ['f', 6]);
+  const ctx = { genderMap: { a: 'F', b: 'M', c: 'M', d: 'M', e: 'F', f: 'F' }, atelierSet: new Set<string>() };
+  assert.ok(prob(computeAdjusted(r, ctx, true), 'a') > prob(computeAdjusted(r, ctx, false), 'a'));
 });
 
 test('workshop bonus doubles one person only', () => {
