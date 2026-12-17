@@ -119,7 +119,7 @@ create table if not exists lottery_winners (
   winner_username text
 );
 
--- Keys: mk_phase, mk_format, gender_correction
+-- Keys: mk_phase, mk_format, gender_correction, lottery
 create table if not exists competition_config (
   key   text primary key,
   value text not null

@@ -94,6 +94,29 @@ import Layout from '../layouts/Layout.astro';
         </div>
       </div>
 
+      <!-- Lottery settings -->
+      <div id="lottery-section" class="card">
+        <h2 class="font-mono font-bold text-vert mb-1">Loterie</h2>
+        <p class="text-xs text-gray-400 mb-4">Chaque place vaut <em>ratio</em> fois la suivante. La part du 1er ne dépend presque pas du nombre de participant·e·s.</p>
+        <div id="lottery-msg" class="hidden text-sm rounded-lg px-4 py-2 mb-4"></div>
+        <div class="grid sm:grid-cols-2 gap-3 mb-4">
+          <div>
+            <label for="lottery-ratio" class="block text-xs font-medium text-gray-600 mb-1">Ratio par place</label>
+            <input type="number" id="lottery-ratio" min="1" max="3" step="0.05"
+              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-vert/50" />
+            <p id="lottery-ratio-hint" class="text-xs text-gray-400 mt-1"></p>
+          </div>
+          <div>
+            <label for="lottery-combined" class="block text-xs font-medium text-gray-600 mb-1">Tirage des combinés</label>
+            <select id="lottery-combined" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-vert/50">
+              <option value="value">Sur le rang moyen (les écarts comptent)</option>
+              <option value="place">Par place (comme les épreuves)</option>
+            </select>
+          </div>
+        </div>
+        <button id="save-lottery-btn" class="text-sm bg-vert text-white px-4 py-2 rounded-lg hover:bg-vert/90 transition-colors">Enregistrer</button>
+      </div>
+
       <!-- Participants -->
       <div id="participants-section" class="card">
         <h2 class="font-mono font-bold text-vert mb-1">Participants inscrits</h2>
@@ -114,7 +137,7 @@ import Layout from '../layouts/Layout.astro';
   import { supabase, saved } from '../lib/supabase';
   import { login, getSession, clearSession, syncSession } from '../lib/session';
   import { esc } from '../lib/utils';
-  import { computeBlocsScores, rankBlocsScores } from '../lib/ranking';
+  import { computeBlocsScores, rankBlocsScores, parseLotterySettings } from '../lib/ranking';
 
   function showMsg(el, text, isError = false) {
     el.textContent = text;
@@ -135,13 +158,42 @@ import Layout from '../layouts/Layout.astro';
   function showAdmin(role = 'admin') {
     document.getElementById('login-section').classList.add('hidden');
     document.getElementById('admin-section').classList.remove('hidden');
-    // Participants (blacklist) is admin-only
-    const participantsSection = document.getElementById('participants-section');
-    if (participantsSection) participantsSection.classList.toggle('hidden', role !== 'admin');
+    // Participants (blacklist) and lottery settings are admin-only
+    for (const id of ['participants-section', 'lottery-section']) {
+      document.getElementById(id).classList.toggle('hidden', role !== 'admin');
+    }
     renderAdminBlocsList();
     renderOverrideSection();
-    if (role === 'admin') renderParticipantsList();
+    if (role === 'admin') { renderParticipantsList(); renderLotterySection(); }
   }
+
+  // Lottery settings
+  const ratioInput = document.getElementById('lottery-ratio');
+  const combinedSelect = document.getElementById('lottery-combined');
+
+  function updateRatioHint() {
+    const r = parseFloat(ratioInput.value);
+    document.getElementById('lottery-ratio-hint').textContent =
+      r >= 1 && r <= 3 ? `1er ≈ ${Math.round(100 * (1 - 1 / r))} % des chances` : 'Entre 1 et 3';
+  }
+  ratioInput.addEventListener('input', updateRatioHint);
+
+  async function renderLotterySection() {
+    const { data } = await supabase.from('competition_config').select('value').eq('key', 'lottery').maybeSingle();
+    const settings = parseLotterySettings(data?.value);
+    ratioInput.value = String(settings.ratio);
+    combinedSelect.value = settings.combinedByValue ? 'value' : 'place';
+    updateRatioHint();
+  }
+
+  document.getElementById('save-lottery-btn').addEventListener('click', async () => {
+    const msg = document.getElementById('lottery-msg');
+    const ratio = parseFloat(ratioInput.value);
+    if (!(ratio >= 1 && ratio <= 3)) { showMsg(msg, 'Le ratio doit être entre 1 et 3.', true); return; }
+    const value = JSON.stringify({ ratio, combinedByValue: combinedSelect.value === 'value' });
+    const { error } = await supabase.from('competition_config').upsert({ key: 'lottery', value }, { onConflict: 'key' });
+    showMsg(msg, error ? 'Erreur : ' + error.message : 'Réglages enregistrés.', !!error);
+  });
 
   document.getElementById('login-form').addEventListener('submit', async e => {
     e.preventDefault();

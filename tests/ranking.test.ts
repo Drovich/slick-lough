@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toMidRanks, withTiePos, LOTTERY_RATIO, COMBINED_BY_VALUE, combinedLotteryRanks, lotteryProbs,
+  toMidRanks, withTiePos, DEFAULT_LOTTERY, parseLotterySettings, combinedLotteryRanks, lotteryProbs,
   applyGenderCorrection, computeAdjusted, computeCombined, computeBlocsScores, rankBlocsScores,
 } from '../src/lib/ranking.ts';
 import { resolveGroupDraw } from '../src/lib/lottery.ts';
@@ -22,8 +22,8 @@ const prob = (list: { username: string; prob: number | string }[], u: string) =>
 
 test('each place is worth the ratio times the next', () => {
   const out = lotteryProbs(ranks(['a', 1], ['b', 2], ['c', 3]), new Set());
-  assert.ok(Math.abs(prob(out, 'a') / prob(out, 'b') - LOTTERY_RATIO) < 1e-9);
-  assert.ok(Math.abs(prob(out, 'b') / prob(out, 'c') - LOTTERY_RATIO) < 1e-9);
+  assert.ok(Math.abs(prob(out, 'a') / prob(out, 'b') - DEFAULT_LOTTERY.ratio) < 1e-9);
+  assert.ok(Math.abs(prob(out, 'b') / prob(out, 'c') - DEFAULT_LOTTERY.ratio) < 1e-9);
 });
 
 test('tied people get the same chance', () => {
@@ -32,9 +32,11 @@ test('tied people get the same chance', () => {
 });
 
 test('the 1st share barely depends on the group size', () => {
-  for (const n of [10, 20, 30]) {
-    const out = lotteryProbs(Array.from({ length: n }, (_, i) => ({ username: 'p' + i, rank: i + 1 })), new Set());
-    assert.ok(Math.abs(out[0].prob / 100 - (1 - 1 / LOTTERY_RATIO)) < 0.02, `n=${n}`);
+  for (const ratio of [1.25, 4 / 3, 1.5]) {
+    for (const n of [10, 20, 30]) {
+      const out = lotteryProbs(Array.from({ length: n }, (_, i) => ({ username: 'p' + i, rank: i + 1 })), new Set(), ratio);
+      assert.ok(Math.abs(out[0].prob / 100 - (1 - 1 / ratio)) < 0.03, `ratio=${ratio} n=${n}`);
+    }
   }
 });
 
@@ -79,11 +81,19 @@ test('combined ties share a position', () => {
 });
 
 test('combined lottery uses the average value or the place', () => {
-  const out = combinedLotteryRanks([
+  const rows = [
     { participant_username: 'a', position: 1, rank_value: 1.5 },
     { participant_username: 'b', position: 2, rank_value: 4 },
-  ]);
-  assert.deepEqual(out.map(r => r.rank), COMBINED_BY_VALUE ? [1.5, 4] : [1, 2]);
+  ];
+  assert.deepEqual(combinedLotteryRanks(rows, true).map(r => r.rank), [1.5, 4]);
+  assert.deepEqual(combinedLotteryRanks(rows, false).map(r => r.rank), [1, 2]);
+});
+
+test('lottery settings fall back to the defaults when invalid', () => {
+  assert.deepEqual(parseLotterySettings(null), DEFAULT_LOTTERY);
+  assert.deepEqual(parseLotterySettings('oops'), DEFAULT_LOTTERY);
+  assert.deepEqual(parseLotterySettings('{"ratio":0.5}'), DEFAULT_LOTTERY);
+  assert.deepEqual(parseLotterySettings('{"ratio":1.5,"combinedByValue":false}'), { ratio: 1.5, combinedByValue: false });
 });
 
 test('bouldering points are split among toppers', () => {

@@ -39,6 +39,6 @@ GitHub secrets: `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `FTP_S
    truncate participants, mk_matches, lottery_winners, competition_config cascade;
    update role_locks set locked = false;
    ```
-3. Update the bouldering problems in `/admin` and the event details in `src/config.ts`: date, form and kitty links, then `wip: false`.
+3. Update the bouldering problems and lottery settings in `/admin`, and the event details in `src/config.ts`: date, form and kitty links, then `wip: false`.
 
 The 2026 site as it ran during the event is kept on the `archive2026` branch.

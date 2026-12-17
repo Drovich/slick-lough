@@ -291,6 +291,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
   import { esc, safeId } from '../lib/utils';
   import {
     withTiePos, lotteryProbs, computeAdjusted, computeCombined, combinedLotteryRanks, computeBlocsScores, rankBlocsScores,
+    DEFAULT_LOTTERY, parseLotterySettings,
   } from '../lib/ranking';
   import { weightedRandom, resolveGroupDraw } from '../lib/lottery';
   import { generateBracket, propagateMatchResults, swapBracketPlayers } from '../lib/bracket';
@@ -309,6 +310,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
   let mkPhase  = 'registration'; // 'registration' | 'in_progress' | 'completed'
   let mkFormat = 'standard';     // 'standard' (R2→R3→F) | 'short' (R2→F, winner only)
   let genderCorrEnabled = { trail: true, mk: true, blocs: true };
+  let lottery = DEFAULT_LOTTERY; // ratio and combined mode, set in /admin
 
   const eventView = { trail: 'raw', mk: 'raw', blocs: 'raw' };
 
@@ -316,6 +318,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
     return {
       genderMap: Object.fromEntries(participants.map(p => [p.username, p.gender])),
       atelierSet: new Set(participants.filter(p => p.atelier).map(p => p.username)),
+      ratio: lottery.ratio,
     };
   }
 
@@ -897,6 +900,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
     mkFormat       = cfgMap.mk_format || 'standard';
     genderCorrEnabled = { trail: true, mk: true, blocs: true };
     if (cfgMap.gender_correction) { try { Object.assign(genderCorrEnabled, JSON.parse(cfgMap.gender_correction)); } catch {} }
+    lottery = parseLotterySettings(cfgMap.lottery);
     renderStandings();
   }
 
@@ -934,7 +938,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
   // Probs for combined rankings (already gender-adjusted)
   function combinedEventProbs(data) {
     if (!data.length) return [];
-    return lotteryProbs(combinedLotteryRanks(data), rankingCtx().atelierSet);
+    return lotteryProbs(combinedLotteryRanks(data, lottery.combinedByValue), rankingCtx().atelierSet, lottery.ratio);
   }
 
   async function runLotteryDraw() {

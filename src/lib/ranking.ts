@@ -6,6 +6,7 @@ export type RawRanking = { username: string; rank: number };
 export type RankingCtx = {
   genderMap: Record<string, string | null>; // username → 'F' | 'M' | null
   atelierSet: Set<string>;                  // usernames with the workshop ×2 bonus
+  ratio?: number;                           // lottery ratio, default DEFAULT_LOTTERY.ratio
 };
 
 export function median(arr: number[]): number {
@@ -44,27 +45,36 @@ export function toMidRanks(items: RawRanking[]): RawRanking[] {
   return out;
 }
 
-// Lottery weight: LOTTERY_RATIO ** -rank, so each place is worth the ratio times
-// the next one and the 1st gets about 1 − 1/ratio (25%) whatever the group size.
-// Ranks may be fractional, or below 1 after the gender bonus: same formula.
-export const LOTTERY_RATIO = 4 / 3;
+// Lottery weight: ratio ** -rank, so each place is worth the ratio times the
+// next one and the 1st gets about 1 − 1/ratio (20% at 1.25) whatever the group
+// size. Ranks may be fractional, or below 1 after the gender bonus: same formula.
+// combinedByValue: combined prizes are drawn from the average corrected rank
+// itself (gaps count) rather than from the place in the combined ranking.
+// Editable in /admin, stored as JSON under the competition_config key 'lottery'.
+export type LotterySettings = { ratio: number; combinedByValue: boolean };
+export const DEFAULT_LOTTERY: LotterySettings = { ratio: 1.25, combinedByValue: true };
 
-// Combined lottery: true → weight from the average corrected rank itself, so
-// gaps count; false → from the place in the combined ranking (1st ≈ 25%)
-export const COMBINED_BY_VALUE = true;
+export function parseLotterySettings(value?: string | null): LotterySettings {
+  let v: any = {};
+  try { v = JSON.parse(value || '{}') ?? {}; } catch {}
+  return {
+    ratio: typeof v.ratio === 'number' && v.ratio >= 1 && v.ratio <= 3 ? v.ratio : DEFAULT_LOTTERY.ratio,
+    combinedByValue: typeof v.combinedByValue === 'boolean' ? v.combinedByValue : DEFAULT_LOTTERY.combinedByValue,
+  };
+}
 
 type CombinedRow = { participant_username: string; position: number; rank_value: number };
 
 // Combined ranking rows → ranks fed to the lottery
-export function combinedLotteryRanks(rows: CombinedRow[]): RawRanking[] {
-  return COMBINED_BY_VALUE
+export function combinedLotteryRanks(rows: CombinedRow[], byValue = DEFAULT_LOTTERY.combinedByValue): RawRanking[] {
+  return byValue
     ? rows.map(r => ({ username: r.participant_username, rank: Number(r.rank_value) })).sort((a, b) => a.rank - b.rank)
     : toMidRanks(rows.map(r => ({ username: r.participant_username, rank: r.position })));
 }
 
 // Ranked list → lottery probability (%) per person, with the workshop ×2 bonus
-export function lotteryProbs(ranked: RawRanking[], atelierSet: Set<string>) {
-  const pts = ranked.map(r => LOTTERY_RATIO ** -r.rank * (atelierSet.has(r.username) ? 2 : 1));
+export function lotteryProbs(ranked: RawRanking[], atelierSet: Set<string>, ratio = DEFAULT_LOTTERY.ratio) {
+  const pts = ranked.map(r => ratio ** -r.rank * (atelierSet.has(r.username) ? 2 : 1));
   const total = pts.reduce((s, p) => s + p, 0);
   return ranked.map((r, i) => ({ username: r.username, rank: r.rank, prob: pts[i] / total * 100 }));
 }
@@ -99,7 +109,7 @@ export function applyGenderCorrection(
 // rawAdj is the corrected rank, used as is (not re-sorted into places).
 export function computeAdjusted(
   rawRankings: RawRanking[],
-  { genderMap, atelierSet }: RankingCtx,
+  { genderMap, atelierSet, ratio }: RankingCtx,
   applyGender = true,
 ) {
   if (!rawRankings.length) return [];
@@ -108,7 +118,7 @@ export function computeAdjusted(
     ? applyGenderCorrection(midRanked, genderMap)
     : midRanked.map(r => ({ username: r.username, trueRank: r.rank }));
   const sorted = corrected.map(r => ({ username: r.username, rank: r.trueRank })).sort((a, b) => a.rank - b.rank);
-  return lotteryProbs(sorted, atelierSet).map(p => ({
+  return lotteryProbs(sorted, atelierSet, ratio).map(p => ({
     username: p.username,
     rawAdj: p.rank,
     prob: p.prob.toFixed(3),
