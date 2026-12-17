@@ -852,7 +852,7 @@ import Layout from '../layouts/Layout.astro';
 
   // Data loading
   async function loadAll() {
-    const [t, m, br, bd, ov, p, comb, lw, cfg, mkr, mkm] = await Promise.all([
+    const [t, m, br, bd, ov, p, comb, lw, cfg, mkr, mkm, rl] = await Promise.all([
       supabase.from('results_trail').select('participant_username,position').order('position'),
       supabase.from('results_mario_kart').select('participant_username,position').order('position'),
       supabase.from('results_blocs').select('participant_username,bloc_id,topped'),
@@ -864,6 +864,7 @@ import Layout from '../layouts/Layout.astro';
       supabase.from('competition_config').select('*'),
       supabase.from('mk_registrations').select('*').order('registered_at'),
       supabase.from('mk_matches').select('*').order('round').order('match_num'),
+      supabase.from('role_locks').select('*'),
     ]);
     trailData = t.data || []; mkData = m.data || [];
     blocsData = br.data || []; blocs = bd.data || [];
@@ -875,7 +876,8 @@ import Layout from '../layouts/Layout.astro';
     mkRegistrations = mkr.data || [];
     mkMatches = mkm.data || [];
     const cfgMap = Object.fromEntries((cfg.data || []).map(r => [r.key, r.value]));
-    adminLockLevel = cfgMap.admin_lock ? (cfgMap.admin_lock === 'all' ? 'all' : 'participants') : null;
+    const locks = Object.fromEntries((rl.data || []).map(r => [r.role, r.locked]));
+    adminLockLevel = locks.arbitre ? 'all' : locks.participant ? 'participants' : null;
     mkPhase        = cfgMap.mk_phase  || 'registration';
     mkFormat       = cfgMap.mk_format || 'standard';
     genderCorrEnabled = { trail: true, mk: true, blocs: true };
@@ -952,10 +954,10 @@ import Layout from '../layouts/Layout.astro';
 
     const allWinners = { super_combine: superWinner, ...combined, ...events };
 
-    if (!saved(await supabase.from('lottery_winners').delete().neq('category', ''))) return;
-    const rows = Object.entries(allWinners).filter(([, w]) => w)
-      .map(([category, winner_username]) => ({ category, winner_username }));
-    if (rows.length && !saved(await supabase.from('lottery_winners').insert(rows))) return;
+    // One upsert over every category, so a failed save can't leave half a draw
+    const rows = Object.entries(allWinners)
+      .map(([category, winner_username]) => ({ category, winner_username: winner_username || null }));
+    if (!saved(await supabase.from('lottery_winners').upsert(rows, { onConflict: 'category' }))) return;
     await loadAll();
   }
 
@@ -1028,31 +1030,16 @@ import Layout from '../layouts/Layout.astro';
     panel.classList.remove('hidden');
   }
 
-  // competition_config drives the banner, role_locks is what RLS enforces
-  document.getElementById('lock-participants-btn')?.addEventListener('click', async () => {
-    if (!saved(...await Promise.all([
-      supabase.from('competition_config').upsert({ key: 'admin_lock', value: 'participants' }, { onConflict: 'key' }),
-      supabase.from('role_locks').update({ locked: true }).eq('role', 'participant'),
-      supabase.from('role_locks').update({ locked: false }).eq('role', 'arbitre'),
+  async function setLocks(participant, arbitre) {
+    if (!saved(await supabase.from('role_locks').upsert([
+      { role: 'participant', locked: participant },
+      { role: 'arbitre', locked: arbitre },
     ]))) return;
     await loadAll();
-  });
-
-  document.getElementById('lock-all-btn')?.addEventListener('click', async () => {
-    if (!saved(...await Promise.all([
-      supabase.from('competition_config').upsert({ key: 'admin_lock', value: 'all' }, { onConflict: 'key' }),
-      supabase.from('role_locks').update({ locked: true }).in('role', ['participant', 'arbitre']),
-    ]))) return;
-    await loadAll();
-  });
-
-  document.getElementById('unlock-btn')?.addEventListener('click', async () => {
-    if (!saved(...await Promise.all([
-      supabase.from('competition_config').delete().eq('key', 'admin_lock'),
-      supabase.from('role_locks').update({ locked: false }).in('role', ['participant', 'arbitre']),
-    ]))) return;
-    await loadAll();
-  });
+  }
+  document.getElementById('lock-participants-btn')?.addEventListener('click', () => setLocks(true, false));
+  document.getElementById('lock-all-btn')?.addEventListener('click', () => setLocks(true, true));
+  document.getElementById('unlock-btn')?.addEventListener('click', () => setLocks(false, false));
 
   document.getElementById('run-draw-btn')?.addEventListener('click', async () => {
     if (!confirm('Lancer le tirage au sort ? Cela remplace le tirage précédent.')) return;
@@ -1138,7 +1125,7 @@ import Layout from '../layouts/Layout.astro';
   const LIVE_TABLES = [
     'participants', 'results_trail', 'results_mario_kart', 'results_blocs',
     'blocs_override', 'combined_rankings', 'lottery_winners', 'competition_config',
-    'mk_registrations', 'mk_matches',
+    'mk_registrations', 'mk_matches', 'role_locks',
   ];
   const channel = supabase.channel('resultats');
   LIVE_TABLES.forEach(table =>
