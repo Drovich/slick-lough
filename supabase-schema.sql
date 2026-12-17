@@ -1,12 +1,5 @@
 -- Slick Lough competition schema. Idempotent, run in the Supabase SQL editor.
 
--- Tables from the previous schema, replaced by combined_rankings and blocs_override
-drop table if exists classement_vitesse;
-drop table if exists classement_sportif;
-drop table if exists classement_technique;
-drop table if exists classement_super_combine;
-drop table if exists classement_blocs_override;
-
 -- Tables
 
 create table if not exists participants (
@@ -19,7 +12,7 @@ create table if not exists participants (
 
 -- Anti-flood cap
 create or replace function enforce_participant_limit() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   if (select count(*) from participants) >= 200 then
     raise exception 'Limite de 200 participants atteinte';
@@ -95,12 +88,16 @@ create table if not exists mk_matches (
   drop_to    text                    -- match id for the eliminated (null = out)
 );
 
--- Fills the first null slot across match_ids, in order. The row lock keeps
--- two referees validating at once from overwriting each other.
+-- Fills the first null slot across match_ids, in order, unless the player is
+-- already there. The row lock keeps two referees validating at once from
+-- overwriting each other.
 create or replace function mk_fill_player(match_ids text[], player text)
-returns text language plpgsql as $$
+returns text language plpgsql set search_path = public as $$
 declare mid text; arr jsonb; idx integer;
 begin
+  if exists (select 1 from mk_matches where id = any(match_ids) and players ? player) then
+    return null;
+  end if;
   foreach mid in array match_ids loop
     select players into arr from mk_matches where id = mid for update;
     if arr is null then continue; end if;
@@ -122,18 +119,52 @@ create table if not exists lottery_winners (
   winner_username text
 );
 
--- Keys: admin_lock, mk_phase, mk_format, gender_correction
+-- Keys: mk_phase, mk_format, gender_correction
 create table if not exists competition_config (
   key   text primary key,
   value text not null
 );
+
+-- One shared Auth account per role (admin/arbitre/participant@slicklough.internal,
+-- created in the dashboard), with the role in user_metadata
+create or replace function current_app_role() returns text
+language sql stable set search_path = public as $$
+  select coalesce(auth.jwt() -> 'user_metadata' ->> 'role', 'anon')
+$$;
+
+-- Set by the admin's lock buttons
+create table if not exists role_locks (
+  role   text primary key check (role in ('participant', 'arbitre')),
+  locked boolean not null default false
+);
+insert into role_locks (role, locked) values ('participant', false), ('arbitre', false)
+  on conflict (role) do nothing;
+
+create or replace function role_is_locked(r text) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((select locked from role_locks where role = r), false)
+$$;
+
+-- Admin, or arbitre when unlocked
+create or replace function is_staff() returns boolean
+language sql stable set search_path = public as $$
+  select current_app_role() = 'admin'
+      or (current_app_role() = 'arbitre' and not role_is_locked('arbitre'))
+$$;
+
+-- Staff, or participant when unlocked
+create or replace function can_write() returns boolean
+language sql stable set search_path = public as $$
+  select is_staff()
+      or (current_app_role() = 'participant' and not role_is_locked('participant'))
+$$;
 
 -- Realtime
 do $$ declare t text; begin
   foreach t in array array[
     'participants', 'results_trail', 'results_mario_kart', 'results_blocs',
     'blocs_override', 'combined_rankings', 'lottery_winners', 'competition_config',
-    'mk_registrations', 'mk_matches'
+    'mk_registrations', 'mk_matches', 'role_locks'
   ] loop
     begin
       execute format('alter publication supabase_realtime add table %I', t);
@@ -142,106 +173,50 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- RLS: anyone can read, writes depend on the role
+-- RLS: anyone can read
 do $$ declare t text; begin
   foreach t in array array[
     'participants', 'blocs', 'results_trail', 'results_mario_kart', 'results_blocs',
     'blocs_override', 'combined_rankings', 'lottery_winners', 'competition_config',
-    'mk_registrations', 'mk_matches'
+    'mk_registrations', 'mk_matches', 'role_locks'
   ] loop
     execute format('alter table %I enable row level security', t);
-    begin
-      execute format('create policy "public read %s"  on %I for select using (true)', t, t);
-    exception when duplicate_object then null;
-    end;
+    execute format('drop policy if exists %I on %I', 'public read ' || t, t);
+    execute format('create policy %I on %I for select using (true)', 'public read ' || t, t);
   end loop;
 end $$;
 
--- One shared Auth account per role (admin/arbitre/participant@slicklough.internal,
--- created in the dashboard), with the role in user_metadata
-create or replace function current_app_role() returns text
-language sql stable as $$
-  select coalesce(auth.jwt() -> 'user_metadata' ->> 'role', 'anon')
-$$;
-
--- Lock buttons, checked by the write policies below
--- (competition_config.admin_lock only drives the UI banner)
-create table if not exists role_locks (
-  role   text primary key check (role in ('participant', 'arbitre')),
-  locked boolean not null default false
-);
-insert into role_locks (role, locked) values ('participant', false), ('arbitre', false)
-  on conflict (role) do nothing;
-
-alter table role_locks enable row level security;
-do $$ begin
-  create policy "public read role_locks" on role_locks for select using (true);
-exception when duplicate_object then null; end $$;
-do $$ begin
-  create policy "admin write role_locks" on role_locks for all
-    using (current_app_role() = 'admin')
-    with check (current_app_role() = 'admin');
-exception when duplicate_object then null; end $$;
-
-create or replace function role_is_locked(r text) returns boolean
-language sql stable as $$
-  select coalesce((select locked from role_locks where role = r), false)
-$$;
-
--- Write tiers:
---   all3   admin, or arbitre/participant when unlocked: results, MK registration
---   staff  admin, or arbitre when unlocked: blocs, override, bracket, rankings, config
---   admin  lottery results, deleting participants
-do $$
-declare
-  t text;
-  all3  text := $c$
-    current_app_role() = 'admin'
-    or (current_app_role() = 'arbitre' and not role_is_locked('arbitre'))
-    or (current_app_role() = 'participant' and not role_is_locked('participant'))
-  $c$;
-  staff text := $c$
-    current_app_role() = 'admin'
-    or (current_app_role() = 'arbitre' and not role_is_locked('arbitre'))
-  $c$;
-begin
+-- Writes: results and MK registration for everyone logged in, the rest for staff
+do $$ declare t text; begin
   foreach t in array array['results_trail', 'results_mario_kart', 'results_blocs', 'mk_registrations'] loop
-    execute format('drop policy if exists %I on %I', 'public write ' || t, t);
     execute format('drop policy if exists %I on %I', 'role write ' || t, t);
-    execute format('create policy %I on %I for all using (%s) with check (%s)', 'role write ' || t, t, all3, all3);
+    execute format('create policy %I on %I for all using (can_write()) with check (can_write())', 'role write ' || t, t);
   end loop;
-
   foreach t in array array['blocs', 'blocs_override', 'mk_matches', 'combined_rankings', 'competition_config'] loop
-    execute format('drop policy if exists %I on %I', 'public write ' || t, t);
     execute format('drop policy if exists %I on %I', 'role write ' || t, t);
-    execute format('create policy %I on %I for all using (%s) with check (%s)', 'role write ' || t, t, staff, staff);
+    execute format('create policy %I on %I for all using (is_staff()) with check (is_staff())', 'role write ' || t, t);
   end loop;
-
-  execute format('drop policy if exists %I on lottery_winners', 'public write lottery_winners');
-  execute format('drop policy if exists %I on lottery_winners', 'role write lottery_winners');
-  execute
-    'create policy "role write lottery_winners" on lottery_winners for all '
-    || 'using (current_app_role() = ''admin'') with check (current_app_role() = ''admin'')';
-
-  drop policy if exists "public write participants" on participants;
-  drop policy if exists "role write participants" on participants;
-  execute format(
-    'create policy "role insert participants" on participants for insert with check (%s)', all3
-  );
-  execute format(
-    'create policy "role update participants" on participants for update using (%s) with check (%s)', all3, all3
-  );
 end $$;
 
-do $$ begin
-  create policy "admin delete participants" on participants for delete
-    using (current_app_role() = 'admin');
-exception when duplicate_object then null; end $$;
+drop policy if exists "role insert participants" on participants;
+create policy "role insert participants" on participants for insert with check (can_write());
+drop policy if exists "role update participants" on participants;
+create policy "role update participants" on participants for update using (can_write()) with check (can_write());
+drop policy if exists "admin delete participants" on participants;
+create policy "admin delete participants" on participants for delete using (current_app_role() = 'admin');
+
+drop policy if exists "role write lottery_winners" on lottery_winners;
+create policy "role write lottery_winners" on lottery_winners for all
+  using (current_app_role() = 'admin') with check (current_app_role() = 'admin');
+
+drop policy if exists "admin write role_locks" on role_locks;
+create policy "admin write role_locks" on role_locks for all
+  using (current_app_role() = 'admin') with check (current_app_role() = 'admin');
 
 -- RLS can't protect a single column: a non-admin change to blacklisted is
 -- silently reverted, the rest of the update goes through
 create or replace function protect_blacklisted() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   if current_app_role() <> 'admin' and new.blacklisted is distinct from old.blacklisted then
     new.blacklisted := old.blacklisted;
@@ -253,14 +228,19 @@ drop trigger if exists participants_protect_blacklisted on participants;
 create trigger participants_protect_blacklisted before update on participants
   for each row execute function protect_blacklisted();
 
--- Problem photos bucket (create it in the dashboard if this fails)
+-- Problem photos: public read, staff write
 insert into storage.buckets (id, name, public) values ('blocs-photos', 'blocs-photos', true)
   on conflict (id) do nothing;
 
--- Storage policies, currently applied from the dashboard:
--- create policy "public read blocs-photos" on storage.objects for select using (bucket_id = 'blocs-photos');
--- create policy "upload blocs-photos" on storage.objects for insert with check (bucket_id = 'blocs-photos');
--- create policy "delete blocs-photos" on storage.objects for delete using (bucket_id = 'blocs-photos');
+drop policy if exists "upload blocs-photos" on storage.objects;
+drop policy if exists "delete blocs-photos" on storage.objects;
+drop policy if exists "public read blocs-photos" on storage.objects;
+create policy "public read blocs-photos" on storage.objects for select
+  using (bucket_id = 'blocs-photos');
+drop policy if exists "staff write blocs-photos" on storage.objects;
+create policy "staff write blocs-photos" on storage.objects for all
+  using (bucket_id = 'blocs-photos' and public.is_staff())
+  with check (bucket_id = 'blocs-photos' and public.is_staff());
 
 -- Sample problems, only on an empty table
 do $$ begin
