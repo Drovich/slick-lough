@@ -11,7 +11,7 @@ const MAX_WIDTH = 1200;
 const QUALITY = 78;
 
 // Used by Astro's <Image>, kept in src/assets/
-const EXCLUDE = ['pano_20210522_111202-min.jpg', 'mario.png'];
+const EXCLUDE = ['mario.png'];
 
 fs.mkdirSync(DEST, { recursive: true });
 
