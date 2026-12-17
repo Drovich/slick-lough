@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toMidRanks, withTiePos, computeLotteryPoints, lotteryProbs,
+  toMidRanks, withTiePos, computeLotteryPoints, LOTTERY_RATIO, lotteryProbs,
   applyGenderCorrection, computeAdjusted, computeCombined, computeBlocsScores, rankBlocsScores,
 } from '../src/lib/ranking.ts';
 import { resolveGroupDraw } from '../src/lib/lottery.ts';
@@ -18,9 +18,25 @@ test('tied scores share a position', () => {
   assert.deepEqual(out.map(r => r.pos), [1, 2, 2, 4]);
 });
 
-test('lottery points: last 1, second-to-last 2, then sum of all below', () => {
-  assert.deepEqual(computeLotteryPoints(ranks(['a', 1], ['b', 2], ['c', 3], ['d', 4])), [6, 3, 2, 1]);
-  assert.deepEqual(computeLotteryPoints(ranks(['a', 1], ['b', 2.5], ['c', 2.5], ['d', 4])), [5, 2, 2, 1]);
+test('lottery points: each place is worth the ratio times the next', () => {
+  const pts = computeLotteryPoints(ranks(['a', 1], ['b', 2], ['c', 3], ['d', 4]));
+  assert.equal(pts[3], 1);
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(pts[i] / pts[i + 1] - LOTTERY_RATIO) < 1e-9);
+});
+
+test('tied people share the points of their places', () => {
+  const plain = computeLotteryPoints(ranks(['a', 1], ['b', 2], ['c', 3], ['d', 4]));
+  const tied = computeLotteryPoints(ranks(['a', 1], ['b', 2.5], ['c', 2.5], ['d', 4]));
+  assert.equal(tied[1], tied[2]);
+  assert.ok(Math.abs(tied[1] + tied[2] - plain[1] - plain[2]) < 1e-9);
+});
+
+test('the 1st share barely depends on the group size', () => {
+  const share = (n: number) => {
+    const pts = computeLotteryPoints(Array.from({ length: n }, (_, i) => ({ username: 'p' + i, rank: i + 1 })));
+    return pts[0] / pts.reduce((s, p) => s + p, 0);
+  };
+  for (const n of [10, 20, 30]) assert.ok(Math.abs(share(n) - (1 - 1 / LOTTERY_RATIO)) < 0.02, `n=${n}`);
 });
 
 test('workshop bonus doubles one person only', () => {

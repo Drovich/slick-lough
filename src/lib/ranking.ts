@@ -44,16 +44,23 @@ export function toMidRanks(items: RawRanking[]): RawRanking[] {
   return out;
 }
 
-// Lottery points (GSheets formula, traversed last→first):
-// last: 1pt · second-to-last: 2× last · others: sum of all below · ties: same as next
+// Each place is worth LOTTERY_RATIO times the next one, so the 1st gets about
+// 1 − 1/ratio (25%) of the points whatever the group size.
+export const LOTTERY_RATIO = 4 / 3;
+
+// Lottery points of a sorted, mid-ranked list. Last place: 1 point.
+// Tied people share the points of the places they span.
 export function computeLotteryPoints(sortedItems: RawRanking[]): number[] {
   const n = sortedItems.length;
   const pts = new Array(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) {
-    if (i === n - 1) pts[i] = 1;
-    else if (sortedItems[i].rank === sortedItems[i + 1].rank) pts[i] = pts[i + 1];
-    else if (i === n - 2) pts[i] = pts[i + 1] * 2;
-    else pts[i] = pts.slice(i + 1).reduce((s: number, p: number) => s + p, 0);
+  let i = 0;
+  while (i < n) {
+    let j = i + 1;
+    while (j < n && sortedItems[j].rank === sortedItems[i].rank) j++;
+    let sum = 0;
+    for (let k = i; k < j; k++) sum += LOTTERY_RATIO ** (n - 1 - k);
+    for (let k = i; k < j; k++) pts[k] = sum / (j - i);
+    i = j;
   }
   return pts;
 }
