@@ -268,7 +268,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { supabase } from '../lib/supabase';
+  import { supabase, saved } from '../lib/supabase';
   import { login, getSession, clearSession } from '../lib/session';
   import { esc, safeId } from '../lib/utils';
   import {
@@ -705,10 +705,10 @@ import Layout from '../layouts/Layout.astro';
     if (toggleGenderBtn) {
       const ev = toggleGenderBtn.dataset.event;
       genderCorrEnabled[ev] = !genderCorrEnabled[ev];
-      await supabase.from('competition_config').upsert(
+      if (!saved(await supabase.from('competition_config').upsert(
         { key: 'gender_correction', value: JSON.stringify(genderCorrEnabled) },
         { onConflict: 'key' }
-      );
+      ))) { genderCorrEnabled[ev] = !genderCorrEnabled[ev]; return; }
       renderStandings();
       return;
     }
@@ -734,7 +734,7 @@ import Layout from '../layouts/Layout.astro';
       if (genderSel?.value)     ops.push(supabase.from('participants').update({ gender: genderSel.value }).eq('username', user));
       if (atelierCb)            ops.push(supabase.from('participants').update({ atelier: atelierCb.checked }).eq('username', user));
       if (blacklistCb !== null) ops.push(supabase.from('participants').update({ blacklisted: blacklistCb.checked }).eq('username', user));
-      await Promise.all(ops);
+      if (!saved(...await Promise.all(ops))) return;
       document.getElementById(eid)?.classList.add('hidden');
       await loadAll();
       return;
@@ -744,7 +744,7 @@ import Layout from '../layouts/Layout.astro';
     if (deleteBtn) {
       const { user, event: ev, eid } = deleteBtn.dataset;
       if (!confirm(`Retirer le résultat ${ev === 'trail' ? 'Trail' : 'Mario Kart'} de « ${user} » ?`)) return;
-      await supabase.from(RESULT_TABLES[ev]).delete().eq('participant_username', user);
+      if (!saved(await supabase.from(RESULT_TABLES[ev]).delete().eq('participant_username', user))) return;
       document.getElementById(eid)?.classList.add('hidden');
       await loadAll();
       return;
@@ -773,7 +773,7 @@ import Layout from '../layouts/Layout.astro';
           { participant_username: user, position: newPos }, { onConflict: 'participant_username' }
         ));
       }
-      await Promise.all(ops);
+      if (!saved(...await Promise.all(ops))) return;
       document.getElementById(acid)?.classList.add('hidden');
       await loadAll();
       return;
@@ -783,7 +783,7 @@ import Layout from '../layouts/Layout.astro';
     if (deleteBlocsBtn) {
       const { user } = deleteBlocsBtn.dataset;
       if (!confirm(`Retirer tous les blocs de « ${user} » ?`)) return;
-      await supabase.from('results_blocs').delete().eq('participant_username', user);
+      if (!saved(await supabase.from('results_blocs').delete().eq('participant_username', user))) return;
       await loadAll();
       return;
     }
@@ -796,9 +796,8 @@ import Layout from '../layouts/Layout.astro';
       if (!sorted.length) { alert('Aucun résultat de blocs pour générer un classement manuel.'); return; }
       const ranked = withTiePos(sorted.map(([username, score]) => ({ username, score })), r => r.score);
       const insertRows = ranked.map(r => ({ participant_username: r.username, position: r.pos }));
-      await supabase.from('blocs_override').delete().neq('participant_username', '');
-      const { error } = await supabase.from('blocs_override').insert(insertRows);
-      if (error) { alert('Erreur : ' + error.message); return; }
+      if (!saved(await supabase.from('blocs_override').delete().neq('participant_username', ''))) return;
+      if (!saved(await supabase.from('blocs_override').insert(insertRows))) return;
       await loadAll();
       return;
     }
@@ -806,7 +805,7 @@ import Layout from '../layouts/Layout.astro';
     const disableOverrideBtn = e.target.closest('.disable-override-btn');
     if (disableOverrideBtn) {
       if (!confirm('Désactiver le classement manuel ? Le classement redeviendra automatique.')) return;
-      await supabase.from('blocs_override').delete().neq('participant_username', '');
+      if (!saved(await supabase.from('blocs_override').delete().neq('participant_username', ''))) return;
       await loadAll();
       return;
     }
@@ -829,24 +828,22 @@ import Layout from '../layouts/Layout.astro';
     if (eventName === 'blocs') {
       if (!blocs.length) { alert('Aucun bloc défini.'); return; }
       const rows = blocs.map(b => ({ participant_username: username, bloc_id: b.id, topped: false }));
-      const { error } = await supabase.from('results_blocs').upsert(rows, { onConflict: 'participant_username,bloc_id' });
-      if (error) { alert('Erreur : ' + error.message); return; }
+      if (!saved(await supabase.from('results_blocs').upsert(rows, { onConflict: 'participant_username,bloc_id' }))) return;
       // With an active override, append at the last position
       if (blocsOverride.length && !blocsOverride.some(r => r.participant_username === username)) {
         const maxPos = Math.max(...blocsOverride.map(r => r.position));
-        await supabase.from('blocs_override').upsert(
+        if (!saved(await supabase.from('blocs_override').upsert(
           { participant_username: username, position: maxPos + 1 },
           { onConflict: 'participant_username' }
-        );
+        ))) return;
       }
     } else {
       const position = parseInt(form.querySelector('[name="position"]')?.value, 10);
       if (!position || position < 1) { alert('Saisis une position valide.'); return; }
-      const { error } = await supabase.from(RESULT_TABLES[eventName]).upsert(
+      if (!saved(await supabase.from(RESULT_TABLES[eventName]).upsert(
         { participant_username: username, position, updated_at: new Date().toISOString() },
         { onConflict: 'participant_username' }
-      );
-      if (error) { alert('Erreur : ' + error.message); return; }
+      ))) return;
     }
 
     form.reset();
@@ -955,13 +952,10 @@ import Layout from '../layouts/Layout.astro';
 
     const allWinners = { super_combine: superWinner, ...combined, ...events };
 
-    await supabase.from('lottery_winners').delete().neq('category', '');
+    if (!saved(await supabase.from('lottery_winners').delete().neq('category', ''))) return;
     const rows = Object.entries(allWinners).filter(([, w]) => w)
       .map(([category, winner_username]) => ({ category, winner_username }));
-    if (rows.length) {
-      const { error } = await supabase.from('lottery_winners').insert(rows);
-      if (error) { alert('Erreur sauvegarde tirage : ' + error.message); return; }
-    }
+    if (rows.length && !saved(await supabase.from('lottery_winners').insert(rows))) return;
     await loadAll();
   }
 
@@ -1036,27 +1030,27 @@ import Layout from '../layouts/Layout.astro';
 
   // competition_config drives the banner, role_locks is what RLS enforces
   document.getElementById('lock-participants-btn')?.addEventListener('click', async () => {
-    await Promise.all([
+    if (!saved(...await Promise.all([
       supabase.from('competition_config').upsert({ key: 'admin_lock', value: 'participants' }, { onConflict: 'key' }),
       supabase.from('role_locks').update({ locked: true }).eq('role', 'participant'),
       supabase.from('role_locks').update({ locked: false }).eq('role', 'arbitre'),
-    ]);
+    ]))) return;
     await loadAll();
   });
 
   document.getElementById('lock-all-btn')?.addEventListener('click', async () => {
-    await Promise.all([
+    if (!saved(...await Promise.all([
       supabase.from('competition_config').upsert({ key: 'admin_lock', value: 'all' }, { onConflict: 'key' }),
       supabase.from('role_locks').update({ locked: true }).in('role', ['participant', 'arbitre']),
-    ]);
+    ]))) return;
     await loadAll();
   });
 
   document.getElementById('unlock-btn')?.addEventListener('click', async () => {
-    await Promise.all([
+    if (!saved(...await Promise.all([
       supabase.from('competition_config').delete().eq('key', 'admin_lock'),
       supabase.from('role_locks').update({ locked: false }).in('role', ['participant', 'arbitre']),
-    ]);
+    ]))) return;
     await loadAll();
   });
 
@@ -1070,7 +1064,7 @@ import Layout from '../layouts/Layout.astro';
 
   document.getElementById('reset-draw-btn')?.addEventListener('click', async () => {
     if (!confirm('Effacer les résultats du tirage ?')) return;
-    await supabase.from('lottery_winners').delete().neq('category', '');
+    if (!saved(await supabase.from('lottery_winners').delete().neq('category', ''))) return;
     await loadAll();
   });
 
@@ -1277,9 +1271,8 @@ import Layout from '../layouts/Layout.astro';
 
   async function saveCombined(category, results) {
     if (!results.length) { alert('Pas assez de données pour calculer (minimum 2 participants communs).'); return; }
-    await supabase.from('combined_rankings').delete().eq('category', category);
-    const { error } = await supabase.from('combined_rankings').insert(results.map(r => ({ ...r, category })));
-    if (error) { alert('Erreur : ' + error.message); return; }
+    if (!saved(await supabase.from('combined_rankings').delete().eq('category', category))) return;
+    if (!saved(await supabase.from('combined_rankings').insert(results.map(r => ({ ...r, category }))))) return;
     await loadAll();
   }
 
@@ -1469,14 +1462,14 @@ import Layout from '../layouts/Layout.astro';
   document.getElementById('mk-register-btn')?.addEventListener('click', async () => {
     const s = getSession();
     if (!s) return;
-    await supabase.from('mk_registrations').insert({ participant_username: s.username });
+    if (!saved(await supabase.from('mk_registrations').insert({ participant_username: s.username }))) return;
     await loadAll();
   });
 
   document.getElementById('mk-unregister-btn')?.addEventListener('click', async () => {
     const s = getSession();
     if (!s) return;
-    await supabase.from('mk_registrations').delete().eq('participant_username', s.username);
+    if (!saved(await supabase.from('mk_registrations').delete().eq('participant_username', s.username))) return;
     await loadAll();
   });
 
@@ -1498,7 +1491,7 @@ import Layout from '../layouts/Layout.astro';
   document.addEventListener('click', async e => {
     const btn = e.target.closest('.mk-remove-reg');
     if (!btn) return;
-    await supabase.from('mk_registrations').delete().eq('participant_username', btn.dataset.u);
+    if (!saved(await supabase.from('mk_registrations').delete().eq('participant_username', btn.dataset.u))) return;
     await loadAll();
   });
 
@@ -1513,13 +1506,12 @@ import Layout from '../layouts/Layout.astro';
     const matches = generateBracket(players, shortFinal);
     if (!matches.length) { alert('Pas assez de joueurs (minimum 4).'); return; }
 
-    await supabase.from('mk_matches').delete().neq('id', '');
-    const { error } = await supabase.from('mk_matches').insert(matches);
-    if (error) { alert('Erreur génération : ' + error.message); return; }
-    await Promise.all([
-      supabase.from('competition_config').upsert({ key: 'mk_phase',  value: 'in_progress' }, { onConflict: 'key' }),
-      supabase.from('competition_config').upsert({ key: 'mk_format', value: shortFinal ? 'short' : 'standard' }, { onConflict: 'key' }),
-    ]);
+    if (!saved(await supabase.from('mk_matches').delete().neq('id', ''))) return;
+    if (!saved(await supabase.from('mk_matches').insert(matches))) return;
+    if (!saved(await supabase.from('competition_config').upsert([
+      { key: 'mk_phase',  value: 'in_progress' },
+      { key: 'mk_format', value: shortFinal ? 'short' : 'standard' },
+    ], { onConflict: 'key' }))) return;
     await loadAll();
   });
 
@@ -1704,11 +1696,8 @@ import Layout from '../layouts/Layout.astro';
   // Admin: reset bracket
   document.getElementById('mk-reset-bracket-btn')?.addEventListener('click', async () => {
     if (!confirm('Réinitialiser l\'arbre du tournoi ? Les inscriptions seront conservées.')) return;
-    await supabase.from('mk_matches').delete().neq('id', '');
-    await Promise.all([
-      supabase.from('competition_config').delete().eq('key', 'mk_phase'),
-      supabase.from('competition_config').delete().eq('key', 'mk_format'),
-    ]);
+    if (!saved(await supabase.from('mk_matches').delete().neq('id', ''))) return;
+    if (!saved(await supabase.from('competition_config').delete().in('key', ['mk_phase', 'mk_format']))) return;
     await loadAll();
   });
 
@@ -1722,17 +1711,17 @@ import Layout from '../layouts/Layout.astro';
 
     const r2Ids = mkMatches.filter(m => m.bracket === 'winners' && m.round === 2).map(m => m.id);
     if (newFormat === 'short') {
-      await supabase.from('mk_matches').delete().eq('bracket', 'winners').eq('round', 3);
-      await supabase.from('mk_matches').update({ advance_to: 'F' }).in('id', r2Ids);
+      if (!saved(await supabase.from('mk_matches').delete().eq('bracket', 'winners').eq('round', 3))) return;
+      if (!saved(await supabase.from('mk_matches').update({ advance_to: 'F' }).in('id', r2Ids))) return;
     } else {
       const r3Matches = [1, 2].map(n => ({
         id: `W-3-${n}`, bracket: 'winners', round: 3, match_num: n,
         players: new Array(4).fill(null), results: {}, status: 'pending', advance_to: 'F', drop_to: null,
       }));
-      await supabase.from('mk_matches').insert(r3Matches);
-      await supabase.from('mk_matches').update({ advance_to: 'W-3' }).in('id', r2Ids);
+      if (!saved(await supabase.from('mk_matches').insert(r3Matches))) return;
+      if (!saved(await supabase.from('mk_matches').update({ advance_to: 'W-3' }).in('id', r2Ids))) return;
     }
-    await supabase.from('competition_config').upsert({ key: 'mk_format', value: newFormat }, { onConflict: 'key' });
+    if (!saved(await supabase.from('competition_config').upsert({ key: 'mk_format', value: newFormat }, { onConflict: 'key' }))) return;
     await loadAll();
   });
 

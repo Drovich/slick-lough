@@ -111,7 +111,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { supabase } from '../lib/supabase';
+  import { supabase, saved } from '../lib/supabase';
   import { login, getSession, clearSession } from '../lib/session';
   import { esc } from '../lib/utils';
   import { computeBlocsScores } from '../lib/ranking';
@@ -222,9 +222,9 @@ import Layout from '../layouts/Layout.astro';
     const { data } = await supabase.from('blocs').select('photo_url').eq('id', id).single();
     if (data?.photo_url) {
       const path = data.photo_url.split('/blocs-photos/')[1];
-      if (path) await supabase.storage.from('blocs-photos').remove([path]);
+      if (path && !saved(await supabase.storage.from('blocs-photos').remove([path]))) return;
     }
-    await supabase.from('blocs').delete().eq('id', id);
+    if (!saved(await supabase.from('blocs').delete().eq('id', id))) return;
     renderAdminBlocsList();
     showMsg(document.getElementById('admin-blocs-msg'), 'Bloc supprimé.', false);
   }
@@ -331,7 +331,7 @@ import Layout from '../layouts/Layout.astro';
     const inputs = document.querySelectorAll('.override-pos-input');
     if (!inputs.length) { showMsg(document.getElementById('override-msg'), 'Charge d\'abord le classement auto.', true); return; }
     const rows = [...inputs].map(inp => ({ participant_username: inp.dataset.overrideUser, position: parseInt(inp.value, 10) })).filter(r => r.position > 0);
-    await supabase.from('blocs_override').delete().neq('participant_username', '');
+    if (!saved(await supabase.from('blocs_override').delete().neq('participant_username', ''))) return;
     const { error } = await supabase.from('blocs_override').insert(rows);
     const msg = document.getElementById('override-msg');
     if (error) { showMsg(msg, 'Erreur : ' + error.message, true); return; }
@@ -341,7 +341,7 @@ import Layout from '../layouts/Layout.astro';
 
   document.getElementById('clear-override-btn').addEventListener('click', async () => {
     if (!confirm('Supprimer l\'override ?')) return;
-    await supabase.from('blocs_override').delete().neq('participant_username', '');
+    if (!saved(await supabase.from('blocs_override').delete().neq('participant_username', ''))) return;
     showMsg(document.getElementById('override-msg'), 'Override supprimé.', false);
     renderOverrideSection();
   });
@@ -402,7 +402,7 @@ import Layout from '../layouts/Layout.astro';
 
     el.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', async () => {
       if (!confirm(`Supprimer "${btn.dataset.del}" ?`)) return;
-      await supabase.from('participants').delete().eq('username', btn.dataset.del);
+      if (!saved(await supabase.from('participants').delete().eq('username', btn.dataset.del))) return;
       renderParticipantsList();
     }));
   }

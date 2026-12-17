@@ -5,7 +5,7 @@
 //   shortFinal: R2 → Final directly, only the winner of each R2 group qualifies
 // R1 adapts so that exactly 16 players reach R2; N > 32 adds an R0 layer.
 
-import { supabase } from './supabase';
+import { supabase, saved } from './supabase';
 import { shuffle } from './utils';
 
 export type Match = {
@@ -107,8 +107,7 @@ export function generateBracket(players: string[], shortFinal = false): Match[] 
 // First free slot across matchIds, in order. Runs in Postgres with a row
 // lock so two referees validating at once don't overwrite each other.
 export async function fillPlayer(matchIds: string[], player: string): Promise<void> {
-  const { error } = await supabase.rpc('mk_fill_player', { match_ids: matchIds, player });
-  if (error) alert(`Erreur placement de ${player} : ` + error.message);
+  saved(await supabase.rpc('mk_fill_player', { match_ids: matchIds, player }));
 }
 
 export async function fillPlayers(matchIds: string[], players: string[]): Promise<void> {
@@ -127,7 +126,7 @@ export async function propagateMatchResults(
   const sorted = Object.entries(results).sort(([, a], [, b]) => a - b);
 
   if (match.bracket === 'final') {
-    await supabase.from('competition_config').upsert({ key: 'mk_phase', value: 'completed' }, { onConflict: 'key' });
+    saved(await supabase.from('competition_config').upsert({ key: 'mk_phase', value: 'completed' }, { onConflict: 'key' }));
     return;
   }
 
@@ -197,7 +196,7 @@ export async function swapBracketPlayers(
     arr1[idx1] = p2;
     const results = { ...(data.results || {}) };
     if (p1 in results) { results[p2] = results[p1]; delete results[p1]; }
-    await supabase.from('mk_matches').update({ players: arr1, results }).eq('id', matchId1);
+    saved(await supabase.from('mk_matches').update({ players: arr1, results }).eq('id', matchId1));
     return;
   }
   const [r1, r2] = await Promise.all([
@@ -212,11 +211,11 @@ export async function swapBracketPlayers(
   arr1[idx1] = p2;
   arr2[idx2] = p1;
   if (matchId1 === matchId2) {
-    await supabase.from('mk_matches').update({ players: arr1 }).eq('id', matchId1);
+    saved(await supabase.from('mk_matches').update({ players: arr1 }).eq('id', matchId1));
   } else {
-    await Promise.all([
+    saved(...await Promise.all([
       supabase.from('mk_matches').update({ players: arr1 }).eq('id', matchId1),
       supabase.from('mk_matches').update({ players: arr2 }).eq('id', matchId2),
-    ]);
+    ]));
   }
 }
