@@ -10,13 +10,26 @@ import { EVENT } from '../config';
     <img src="/images/img_20210522_131950-min.jpg" alt="" class="w-full h-[500px] md:h-[600px] object-cover" />
     <div class="absolute inset-0 bg-black/55 flex flex-col items-center justify-center text-center px-6">
       <h1 class="font-mono text-2xl md:text-4xl uppercase tracking-widest text-white/70 mb-6">Je viens !</h1>
-      <p class="text-white/60 text-lg mb-8 max-w-md">
-        Préviens-nous de ta venue en remplissant le formulaire.
-      </p>
-      <a href={EVENT.framaformUrl} target="_blank" rel="noopener"
-         class="inline-block border border-white text-white font-bold px-8 py-4 rounded-xl hover:bg-white/10 transition-colors text-lg">
-        Formulaire d'inscription ↗
-      </a>
+      {EVENT.framaformUrl ? (
+        <>
+          <p class="text-white/60 text-lg mb-8 max-w-md">
+            Préviens-nous de ta venue en remplissant le formulaire.
+          </p>
+          <a href={EVENT.framaformUrl} target="_blank" rel="noopener"
+             class="inline-block border border-white text-white font-bold px-8 py-4 rounded-xl hover:bg-white/10 transition-colors text-lg">
+            Formulaire d'inscription ↗
+          </a>
+        </>
+      ) : (
+        <>
+          <p class="text-white/60 text-lg mb-8 max-w-md">
+            Le formulaire d'inscription ouvrira dès que la date sera fixée. Garde ton maillot à portée de main.
+          </p>
+          <span class="inline-block border border-dashed border-white/50 text-white/60 font-bold px-8 py-4 rounded-xl text-lg cursor-not-allowed">
+            🚧 Formulaire bientôt disponible
+          </span>
+        </>
+      )}
     </div>
   </div>
 

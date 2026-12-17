@@ -2,6 +2,7 @@
 import Header from '../components/Header.astro';
 import PageBanner from '../components/PageBanner.astro';
 import Footer from '../components/Footer.astro';
+import { EVENT } from '../config';
 import '../styles/global.css';
 
 interface Props {
@@ -31,6 +32,11 @@ const isHome = Astro.url.pathname === '/';
     <title>{title} | Slick Lough</title>
   </head>
   <body class="bg-fond text-gray-800 min-h-screen flex flex-col">
+    {EVENT.wip && (
+      <div class="bg-amber-100 text-amber-800 text-center text-xs sm:text-sm px-4 py-1.5">
+        🚧 Slick Lough #{EVENT.edition} en préparation : date, programme et inscriptions bientôt décidés.
+      </div>
+    )}
     <Header />
     {showBanner && <PageBanner />}
     <main class="flex-1">

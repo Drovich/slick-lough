@@ -1,10 +1,13 @@
 // Updated for each edition
 export const EVENT = {
-  edition: 6,
-  subtitle: "6e édition de l'évènement estival préféré des français·es",
-  date: "1er août 2026",
+  edition: 7,
+  subtitle: "7e édition de l'évènement estival préféré des français·es",
+  // Shows "en préparation" notices; set to false once date and programme are settled
+  wip: true,
+  date: "Été 2027", // full text, e.g. "Samedi 1er août 2026"
   lieu: "Mézin (Lot-et-Garonne)",
   adresse: "2990 route de Nérac, Lieu dit Bacala, 47170 Mézin",
-  framaformUrl: "https://framaforms.org/slick-lough-1777926479",
+  framaformUrl: "", // registration form, empty until open
+  cagnotteUrl: "",  // online kitty, empty until open
   mapsUrl: "https://www.openstreetmap.org/?mlat=44.08022493124008&mlon=0.27833282947540283#map=19/44.080225/0.278333",
 } as const;

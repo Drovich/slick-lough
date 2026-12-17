@@ -1,10 +1,11 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { EVENT } from '../config';
+import Wip from '../components/Wip.astro';
 
 const temoignages = [
   {
-    texte: "J'ai déjà participé aux l'éditions 2021, 2022, 2023, 2024, et 2025 c'était incroyable, à s'en faire exploser le crâne.",
+    texte: "J'ai déjà participé aux éditions 2021, 2022, 2023, 2024, 2025 et 2026, c'était incroyable, à s'en faire exploser le crâne.",
     auteur: "Kurt Cobain",
   },
   {
@@ -47,6 +48,7 @@ const temoignages = [
         {EVENT.subtitle}
       </p>
       <p class="text-xl md:text-2xl font-semibold mb-1">{EVENT.date}</p>
+      <div class="mb-2"><Wip dark>Date exacte bientôt décidée</Wip></div>
       <a
         href="/le-site"
         class="text-base opacity-75 hover:opacity-100 underline underline-offset-4 transition-opacity"
@@ -74,6 +76,7 @@ const temoignages = [
           <p class="text-4xl mb-3">📅</p>
           <h2 class="font-mono font-bold text-vert text-lg mb-1">Date</h2>
           <p class="text-gray-600">{EVENT.date}</p>
+          {EVENT.wip && <p class="text-xs text-amber-600 mt-1">🚧 date à venir</p>}
         </div>
         <div class="card">
           <p class="text-4xl mb-3">📍</p>
@@ -89,7 +92,9 @@ const temoignages = [
         </div>
       </div>
 
-      <div class="flex flex-wrap justify-center gap-4 mt-10">
+      <div class="text-center mt-10"><Wip>Programme #{EVENT.edition} en cours de préparation</Wip></div>
+
+      <div class="flex flex-wrap justify-center gap-4 mt-4">
         <a href="/mario-kart" class="card hover:shadow-md transition-shadow flex items-center gap-3 no-underline">
           <span class="text-2xl">🏎️</span>
           <span class="font-mono font-bold text-vert">Tournoi MK-World #3</span>

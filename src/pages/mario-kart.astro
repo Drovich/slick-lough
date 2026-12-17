@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import Wip from '../components/Wip.astro';
 import { Image } from 'astro:assets';
 import marioImg from '../assets/images/mario.png';
 ---
@@ -11,7 +12,8 @@ import marioImg from '../assets/images/mario.png';
     <div class="absolute inset-0 bg-black/70"></div>
 
     <div class="relative page-container max-w-3xl">
-      <h1 class="font-mono text-3xl md:text-4xl font-bold text-white mb-8">Tournoi MK-World #3</h1>
+      <h1 class="font-mono text-3xl md:text-4xl font-bold text-white mb-4">Tournoi MK-World #3</h1>
+      <div class="mb-6"><Wip dark>Épreuve en préparation : format, horaires et lot peuvent encore changer</Wip></div>
 
       <div class="bg-white/10 backdrop-blur-sm rounded-xl p-6 mb-6">
         <p class="text-white/80 leading-relaxed">

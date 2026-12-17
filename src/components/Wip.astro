@@ -1,0 +1,14 @@
+---
+// "En préparation" notice, shown while EVENT.wip is set
+import { EVENT } from '../config';
+
+interface Props { dark?: boolean }
+const { dark = false } = Astro.props;
+---
+{EVENT.wip && (
+  <p class={`inline-flex items-center gap-2 text-sm font-medium rounded-lg px-3 py-1.5 border ${
+    dark ? 'bg-amber-400/20 text-amber-100 border-amber-300/40' : 'bg-amber-50 text-amber-700 border-amber-200'
+  }`}>
+    🚧 <span><slot /></span>
+  </p>
+)}

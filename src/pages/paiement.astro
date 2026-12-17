@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { EVENT } from '../config';
 ---
 
 <Layout title="Je veux payer" description="Contribuer financièrement à Slick Lough">
@@ -25,11 +26,16 @@ import Layout from '../layouts/Layout.astro';
           <p class="text-4xl mb-4">💸</p>
           <h2 class="font-mono font-bold text-white text-xl mb-3">En ligne</h2>
           <p class="text-white/60 text-sm mb-8">Via la cagnotte en ligne.</p>
-          <a href="https://pots.lydia.me/collect/pots?id=21789-slick-laugh-5"
-             target="_blank" rel="noopener"
-             class="inline-block border border-white text-white font-bold px-6 py-3 rounded-xl hover:bg-white/15 transition-colors">
-            Je donne maintenant ↗
-          </a>
+          {EVENT.cagnotteUrl ? (
+            <a href={EVENT.cagnotteUrl} target="_blank" rel="noopener"
+               class="inline-block border border-white text-white font-bold px-6 py-3 rounded-xl hover:bg-white/15 transition-colors">
+              Je donne maintenant ↗
+            </a>
+          ) : (
+            <span class="inline-block border border-dashed border-white/50 text-white/60 font-bold px-6 py-3 rounded-xl cursor-not-allowed">
+              🚧 Cagnotte #{EVENT.edition} bientôt ouverte
+            </span>
+          )}
         </div>
 
         <div class="bg-white/10 backdrop-blur-sm rounded-2xl px-8 py-10 text-center">
