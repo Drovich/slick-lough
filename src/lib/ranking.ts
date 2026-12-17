@@ -49,6 +49,19 @@ export function toMidRanks(items: RawRanking[]): RawRanking[] {
 // Ranks may be fractional, or below 1 after the gender bonus: same formula.
 export const LOTTERY_RATIO = 4 / 3;
 
+// Combined lottery: true → weight from the average corrected rank itself, so
+// gaps count; false → from the place in the combined ranking (1st ≈ 25%)
+export const COMBINED_BY_VALUE = true;
+
+type CombinedRow = { participant_username: string; position: number; rank_value: number };
+
+// Combined ranking rows → ranks fed to the lottery
+export function combinedLotteryRanks(rows: CombinedRow[]): RawRanking[] {
+  return COMBINED_BY_VALUE
+    ? rows.map(r => ({ username: r.participant_username, rank: Number(r.rank_value) })).sort((a, b) => a.rank - b.rank)
+    : toMidRanks(rows.map(r => ({ username: r.participant_username, rank: r.position })));
+}
+
 // Ranked list → lottery probability (%) per person, with the workshop ×2 bonus
 export function lotteryProbs(ranked: RawRanking[], atelierSet: Set<string>) {
   const pts = ranked.map(r => LOTTERY_RATIO ** -r.rank * (atelierSet.has(r.username) ? 2 : 1));

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toMidRanks, withTiePos, LOTTERY_RATIO, lotteryProbs,
+  toMidRanks, withTiePos, LOTTERY_RATIO, COMBINED_BY_VALUE, combinedLotteryRanks, lotteryProbs,
   applyGenderCorrection, computeAdjusted, computeCombined, computeBlocsScores, rankBlocsScores,
 } from '../src/lib/ranking.ts';
 import { resolveGroupDraw } from '../src/lib/lottery.ts';
@@ -76,6 +76,14 @@ test('combined ties share a position', () => {
   const ctx = { genderMap: {}, atelierSet: new Set<string>() };
   const out = computeCombined([ranks(['a', 1], ['b', 2], ['c', 3]), ranks(['b', 1], ['a', 2], ['c', 3])], null, ctx);
   assert.deepEqual(out.map(r => r.position), [1, 1, 3]);
+});
+
+test('combined lottery uses the average value or the place', () => {
+  const out = combinedLotteryRanks([
+    { participant_username: 'a', position: 1, rank_value: 1.5 },
+    { participant_username: 'b', position: 2, rank_value: 4 },
+  ]);
+  assert.deepEqual(out.map(r => r.rank), COMBINED_BY_VALUE ? [1.5, 4] : [1, 2]);
 });
 
 test('bouldering points are split among toppers', () => {

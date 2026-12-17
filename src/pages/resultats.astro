@@ -290,7 +290,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
   import { login, getSession, clearSession, syncSession } from '../lib/session';
   import { esc, safeId } from '../lib/utils';
   import {
-    withTiePos, toMidRanks, lotteryProbs, computeAdjusted, computeCombined, computeBlocsScores, rankBlocsScores,
+    withTiePos, lotteryProbs, computeAdjusted, computeCombined, combinedLotteryRanks, computeBlocsScores, rankBlocsScores,
   } from '../lib/ranking';
   import { weightedRandom, resolveGroupDraw } from '../lib/lottery';
   import { generateBracket, propagateMatchResults, swapBracketPlayers } from '../lib/bracket';
@@ -931,11 +931,10 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
       .map(r => ({ username: r.username, prob: parseFloat(r.prob) }));
   }
 
-  // Probs for combined rankings (positions are already gender-adjusted)
+  // Probs for combined rankings (already gender-adjusted)
   function combinedEventProbs(data) {
     if (!data.length) return [];
-    const midRanked = toMidRanks(data.map(r => ({ username: r.participant_username, rank: r.position })));
-    return lotteryProbs(midRanked, rankingCtx().atelierSet);
+    return lotteryProbs(combinedLotteryRanks(data), rankingCtx().atelierSet);
   }
 
   async function runLotteryDraw() {
@@ -1115,8 +1114,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
   function renderCombinedTable(elId, data) {
     const el = document.getElementById(elId);
     if (!data.length) { el.innerHTML = '<p class="text-gray-400 text-sm">Pas encore calculé.</p>'; return; }
-    const midRanked = toMidRanks(data.map(r => ({ username: r.participant_username, rank: r.position })));
-    const probs = lotteryProbs(midRanked, rankingCtx().atelierSet);
+    const probs = combinedEventProbs(data);
     const aMap = atelierMap();
     const rows = withTiePos(probs, r => r.rank).map(r => ({
       username: r.username, display: `${r.prob.toFixed(3)}%`, pos: r.pos, atelier: !!aMap[r.username],
