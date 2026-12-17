@@ -34,7 +34,8 @@ jobs:
         run: |
           sudo apt-get install -y lftp
           lftp -c "
-            set ssl:verify-certificate no;
+            set ftp:ssl-force true;
+            set ftp:ssl-protect-data true;
             set ftp:passive-mode on;
             open -u '${{ secrets.FTP_USERNAME }}','${{ secrets.FTP_PASSWORD }}' '${{ secrets.FTP_SERVER }}';
             mirror --reverse --delete --verbose --parallel=4 dist/ /www/;
