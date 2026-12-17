@@ -28,9 +28,11 @@ const rankings = [
   { title: 'Mario Kart', rows: archive.mk },
   { title: 'Blocs', rows: archive.blocs },
   ...['vitesse', 'sportif', 'technique', 'super_combine']
-    .filter(key => archive.combined[key]?.length)
-    .map(key => ({ title: key === 'super_combine' ? 'Super Combiné' : `Combiné ${LABELS[key]}`, rows: archive.combined[key] })),
-];
+    .map(key => ({ title: key === 'super_combine' ? 'Super Combiné' : `Combiné ${LABELS[key]}`, rows: archive.combined[key] ?? [] })),
+].filter(r => r.rows.length);
+
+// Editions whose results are still being dug out of old spreadsheets
+const hasWinners = Object.values(archive.winners).some(Boolean);
 ---
 
 <Layout title={`La Compét' ${archive.year}`} description={`Résultats de la compét' ${archive.year} — Slick Lough`}>
@@ -39,14 +41,22 @@ const rankings = [
 
     <div class="card mb-6">
       <h2 class="font-mono font-bold text-amber-600 mb-3">🏆 Gagnant·e·s du tirage</h2>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {Object.entries(LABELS).filter(([key]) => archive.winners[key]).map(([key, label]) => (
-          <div class="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            <p class="text-xs text-amber-500">{label}</p>
-            <p class="font-semibold text-sm text-amber-800">{archive.winners[key]}</p>
-          </div>
-        ))}
-      </div>
+      {hasWinners ? (
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {Object.entries(LABELS).filter(([key]) => archive.winners[key]).map(([key, label]) => (
+            <div class="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              <p class="text-xs text-amber-500">{label}</p>
+              <p class="font-semibold text-sm text-amber-800">{archive.winners[key]}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p class="text-sm text-gray-600 leading-relaxed">
+          🏺 Fouilles en cours. Nos archéologues du tableur creusent les vieux fichiers Excel
+          à la recherche des gagnant·e·s. Pour l'instant, on a surtout déterré des onglets « test »
+          et les résultats d'un Ironman. Résultats bientôt !
+        </p>
+      )}
     </div>
 
     <div class="grid md:grid-cols-2 gap-6">
