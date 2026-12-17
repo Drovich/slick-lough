@@ -112,7 +112,7 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { supabase, saved } from '../lib/supabase';
-  import { login, getSession, clearSession } from '../lib/session';
+  import { login, getSession, clearSession, syncSession } from '../lib/session';
   import { esc } from '../lib/utils';
   import { computeBlocsScores } from '../lib/ranking';
 
@@ -126,8 +126,8 @@ import Layout from '../layouts/Layout.astro';
   }
 
   // Init
-  function init() {
-    const session = getSession();
+  async function init() {
+    const session = await syncSession();
     if (session?.role === 'admin' || session?.role === 'arbitre') showAdmin(session.role);
     else document.getElementById('login-section').classList.remove('hidden');
   }

@@ -269,7 +269,7 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { supabase, saved } from '../lib/supabase';
-  import { login, getSession, clearSession } from '../lib/session';
+  import { login, getSession, clearSession, syncSession } from '../lib/session';
   import { esc, safeId } from '../lib/utils';
   import {
     withTiePos, toMidRanks, lotteryProbs, computeAdjusted, computeCombined, computeBlocsScores,
@@ -817,7 +817,7 @@ import Layout from '../layouts/Layout.astro';
     if (!form) return;
     e.preventDefault();
     const eventName = form.dataset.event;
-    const username  = form.querySelector('[name="username"]').value.trim();
+    const username  = knownName(form.querySelector('[name="username"]').value.trim());
     if (!username) return;
     const s = getSession();
     if (!s || (s.role !== 'admin' && s.role !== 'arbitre')) return;
@@ -1146,7 +1146,7 @@ import Layout from '../layouts/Layout.astro';
   document.getElementById('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     const role     = document.getElementById('login-role').value;
-    const username = document.getElementById('username').value.trim();
+    const username = knownName(document.getElementById('username').value.trim());
     const password = document.getElementById('password').value;
     const errEl    = document.getElementById('login-error');
 
@@ -1164,6 +1164,12 @@ import Layout from '../layouts/Layout.astro';
 
   document.getElementById('logout-btn').addEventListener('click', async () => { await clearSession(); location.reload(); });
   document.getElementById('bottom-logout-btn')?.addEventListener('click', async () => { await clearSession(); location.reload(); });
+
+  // "camille" logs in as the existing "Camille"
+  function knownName(username) {
+    const lower = username.toLowerCase();
+    return participants.find(p => p.username.toLowerCase() === lower)?.username ?? username;
+  }
 
   async function ensureParticipant(username) {
     const { data: existing } = await supabase.from('participants').select('username').eq('username', username).maybeSingle();
@@ -1721,15 +1727,16 @@ import Layout from '../layouts/Layout.astro';
       const registered = new Set(mkRegistrations.map(r => r.participant_username));
       return participants.filter(p => !registered.has(p.username)).map(p => p.username);
     },
-    async (newName) => {
-      const ok = await ensureParticipant(newName);
-      if (!ok) return;
-      await registerForMK(newName);
+    async (typed) => {
+      const name = knownName(typed);
+      if (!await ensureParticipant(name)) return;
+      await registerForMK(name);
     }
   );
 
   // Init
-  const session = getSession();
-  if (session) showEditSection(session);
-  loadAll();
+  syncSession().then(session => {
+    if (session) showEditSection(session);
+    loadAll();
+  });
 </script>

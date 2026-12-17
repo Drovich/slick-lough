@@ -30,6 +30,16 @@ export async function login(role: Role, username: string, password: string): Pro
   return { ok: true };
 }
 
+// Drops the stored session when the Supabase one is gone or has another role
+export async function syncSession(): Promise<Session | null> {
+  const s = getSession();
+  if (!s) return null;
+  const { data } = await supabase.auth.getSession();
+  if (data.session?.user.user_metadata?.role === s.role) return s;
+  localStorage.removeItem(SESSION_KEY);
+  return null;
+}
+
 export async function clearSession(): Promise<void> {
   localStorage.removeItem(SESSION_KEY);
   await supabase.auth.signOut();
