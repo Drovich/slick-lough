@@ -1,17 +1,13 @@
--- Supabase schema for Slick Lough — Competition
--- Run this in the Supabase SQL Editor. Idempotent: safe to re-run.
+-- Slick Lough competition schema. Idempotent, run in the Supabase SQL editor.
 
--- ── Migration from the previous schema ─────────────────────────────────────
--- The four classement_* tables are merged into combined_rankings, and
--- classement_blocs_override is renamed blocs_override. Old data is dropped
--- (rankings are recomputed on demand from the admin buttons).
+-- Tables from the previous schema, replaced by combined_rankings and blocs_override
 drop table if exists classement_vitesse;
 drop table if exists classement_sportif;
 drop table if exists classement_technique;
 drop table if exists classement_super_combine;
 drop table if exists classement_blocs_override;
 
--- ── Tables ─────────────────────────────────────────────────────────────────
+-- Tables
 
 create table if not exists participants (
   username    text primary key,
@@ -21,8 +17,7 @@ create table if not exists participants (
   created_at  timestamptz default now() not null
 );
 
--- Anti-flood: the 200-participant cap is enforced server-side
--- (the client-side check is UX only and can be bypassed)
+-- Anti-flood cap
 create or replace function enforce_participant_limit() returns trigger
 language plpgsql as $$
 begin
@@ -36,14 +31,13 @@ drop trigger if exists participants_limit on participants;
 create trigger participants_limit before insert on participants
   for each row execute function enforce_participant_limit();
 
--- Bouldering problems. Scoring: points are split among everyone who topped
--- (1000pt problem topped by 4 people → 250pts each)
+-- Bouldering problems: points are split among everyone who topped
 create table if not exists blocs (
   id        serial primary key,
   name      text not null,
   color     text not null default '',
   points    integer not null default 1000,
-  photo_url text -- public Supabase Storage URL
+  photo_url text
 );
 
 create table if not exists results_trail (
@@ -66,9 +60,8 @@ create table if not exists results_blocs (
   primary key (participant_username, bloc_id)
 );
 
--- Combined rankings, computed on demand by the admin.
--- Categories: vitesse (trail+mk), sportif (trail+blocs),
---             technique (mk+blocs), super_combine (all three)
+-- Computed on demand by staff. vitesse = trail + mk, sportif = trail + blocs,
+-- technique = mk + blocs, super_combine = all three
 create table if not exists combined_rankings (
   category             text not null check (category in ('vitesse', 'sportif', 'technique', 'super_combine')),
   participant_username text not null references participants(username) on delete cascade,
@@ -78,8 +71,7 @@ create table if not exists combined_rankings (
   primary key (category, participant_username)
 );
 
--- Manual override of the blocs ranking; when non-empty it replaces the
--- automatic score calculation
+-- Manual blocs ranking, replaces the computed one when non-empty
 create table if not exists blocs_override (
   participant_username text primary key references participants(username) on delete cascade,
   position             integer not null check (position > 0)
@@ -103,9 +95,8 @@ create table if not exists mk_matches (
   drop_to    text                    -- match id for the eliminated (null = out)
 );
 
--- Atomic player placement: fills the first null slot walking match_ids in
--- order. "for update" locks the row so two referees validating pools at the
--- same time cannot clobber each other. Returns the filled match id, or null.
+-- Fills the first null slot across match_ids, in order. The row lock keeps
+-- two referees validating at once from overwriting each other.
 create or replace function mk_fill_player(match_ids text[], player text)
 returns text language plpgsql as $$
 declare mid text; arr jsonb; idx integer;
@@ -126,19 +117,18 @@ begin
   return null;
 end $$;
 
--- Lottery results (written by the admin, visible to all in realtime)
 create table if not exists lottery_winners (
   category        text primary key, -- 'trail','mk','blocs','vitesse','sportif','technique','super_combine'
   winner_username text
 );
 
--- Misc config flags: admin_lock, mk_phase, mk_format, gender_correction
+-- Keys: admin_lock, mk_phase, mk_format, gender_correction
 create table if not exists competition_config (
   key   text primary key,
   value text not null
 );
 
--- ── Realtime ───────────────────────────────────────────────────────────────
+-- Realtime
 do $$ declare t text; begin
   foreach t in array array[
     'participants', 'results_trail', 'results_mario_kart', 'results_blocs',
@@ -152,11 +142,7 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- ── RLS: public read, role-checked write ────────────────────────────────────
--- Reads stay open to everyone (anyone can watch the live standings).
--- Writes require a real Supabase Auth session in one of the 3 shared roles
--- (see the "role_locks" section below for how the admin/arbitre/participant
--- accounts are set up), and are blocked in real time if that role is locked.
+-- RLS: anyone can read, writes depend on the role
 do $$ declare t text; begin
   foreach t in array array[
     'participants', 'blocs', 'results_trail', 'results_mario_kart', 'results_blocs',
@@ -171,20 +157,15 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- ── Real role-based access control (Supabase Auth) ──────────────────────────
--- Three shared Auth accounts (admin/arbitre/participant@slicklough.internal,
--- created once via the Dashboard) each carry a "role" in their user_metadata.
--- current_app_role() reads that role straight from the request's JWT.
+-- One shared Auth account per role (admin/arbitre/participant@slicklough.internal,
+-- created in the dashboard), with the role in user_metadata
 create or replace function current_app_role() returns text
 language sql stable as $$
   select coalesce(auth.jwt() -> 'user_metadata' ->> 'role', 'anon')
 $$;
 
--- role_locks is the real, database-enforced version of the admin's "lock"
--- buttons. Unlike competition_config (read by the client to show a banner,
--- but never itself checked by RLS), this table is read INSIDE the write
--- policies below — so flipping it blocks every holder of that role's shared
--- password immediately, including browsers already logged in.
+-- Lock buttons, checked by the write policies below
+-- (competition_config.admin_lock only drives the UI banner)
 create table if not exists role_locks (
   role   text primary key check (role in ('participant', 'arbitre')),
   locked boolean not null default false
@@ -207,24 +188,10 @@ language sql stable as $$
   select coalesce((select locked from role_locks where role = r), false)
 $$;
 
--- Replace the old blanket "public write" policies with per-table rules.
--- Three tiers, matching who is actually meant to trigger each write:
---
---   ALL3    admin, or arbitre/participant while not locked
---           → results entry, blocs topping, MK self-registration: things a
---             participant is meant to do for themselves.
---   STAFF   admin, or arbitre while not locked (never participant)
---           → bracket management, blocs problem definitions, the manual
---             override, combined-ranking calculations: arbitre/admin tools,
---             never exposed to participants in the UI and now blocked for
---             them at the database too, even via devtools.
---   ADMIN   admin only
---           → the lottery draw results themselves.
---
--- participants also gets a DELETE-only ADMIN policy (removing someone is
--- admin-only) and a trigger that silently ignores any attempt to change
--- `blacklisted` from a non-admin session, since RLS is row-level and can't
--- otherwise single out one column from an update that touches several.
+-- Write tiers:
+--   all3   admin, or arbitre/participant when unlocked: results, MK registration
+--   staff  admin, or arbitre when unlocked: blocs, override, bracket, rankings, config
+--   admin  lottery results, deleting participants
 do $$
 declare
   t text;
@@ -256,8 +223,6 @@ begin
     'create policy "role write lottery_winners" on lottery_winners for all '
     || 'using (current_app_role() = ''admin'') with check (current_app_role() = ''admin'')';
 
-  -- participants: insert/update open to all 3 (self-registration + editing);
-  -- delete is admin-only (kept separate from insert/update on purpose).
   drop policy if exists "public write participants" on participants;
   drop policy if exists "role write participants" on participants;
   execute format(
@@ -273,10 +238,8 @@ do $$ begin
     using (current_app_role() = 'admin');
 exception when duplicate_object then null; end $$;
 
--- Column-level guard: only an admin session may flip `blacklisted`. RLS alone
--- can't restrict a single column within a row-level UPDATE, so a trigger
--- silently reverts that one field if a non-admin session touches it — the
--- rest of the update (gender, atelier…) still goes through normally.
+-- RLS can't protect a single column: a non-admin change to blacklisted is
+-- silently reverted, the rest of the update goes through
 create or replace function protect_blacklisted() returns trigger
 language plpgsql as $$
 begin
@@ -290,17 +253,16 @@ drop trigger if exists participants_protect_blacklisted on participants;
 create trigger participants_protect_blacklisted before update on participants
   for each row execute function protect_blacklisted();
 
--- ── Storage: bucket for problem photos ─────────────────────────────────────
--- (create manually in Dashboard > Storage if this fails)
+-- Problem photos bucket (create it in the dashboard if this fails)
 insert into storage.buckets (id, name, public) values ('blocs-photos', 'blocs-photos', true)
   on conflict (id) do nothing;
 
--- Storage policies — manage via Dashboard > Storage > Policies if needed:
+-- Storage policies, currently applied from the dashboard:
 -- create policy "public read blocs-photos" on storage.objects for select using (bucket_id = 'blocs-photos');
 -- create policy "upload blocs-photos" on storage.objects for insert with check (bucket_id = 'blocs-photos');
 -- create policy "delete blocs-photos" on storage.objects for delete using (bucket_id = 'blocs-photos');
 
--- ── Sample problems (only when the table is empty) ─────────────────────────
+-- Sample problems, only on an empty table
 do $$ begin
   if not exists (select 1 from blocs limit 1) then
     insert into blocs (name, color, points) values

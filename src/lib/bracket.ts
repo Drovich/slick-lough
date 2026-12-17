@@ -104,9 +104,8 @@ export function generateBracket(players: string[], shortFinal = false): Match[] 
   return matches;
 }
 
-// Place a player into the first free slot across matchIds (in order).
-// Uses the Postgres function mk_fill_player (row lock) so two referees
-// validating pools simultaneously cannot clobber each other.
+// First free slot across matchIds, in order. Runs in Postgres with a row
+// lock so two referees validating at once don't overwrite each other.
 export async function fillPlayer(matchIds: string[], player: string): Promise<void> {
   const { error } = await supabase.rpc('mk_fill_player', { match_ids: matchIds, player });
   if (error) alert(`Erreur placement de ${player} : ` + error.message);
@@ -116,9 +115,9 @@ export async function fillPlayers(matchIds: string[], players: string[]): Promis
   for (const player of players) await fillPlayer(matchIds, player);
 }
 
-// Propagate a completed match's results to the next round.
-// Half-bracket seeding (R1→R2 and R2→R3): odd group → 1st upper / 2nd lower,
-// even group → the opposite, so groupmates can only meet again in the Final.
+// Half-bracket seeding (R1→R2, R2→R3): odd group sends its 1st to the upper
+// half and its 2nd to the lower half, even group the opposite, so groupmates
+// can only meet again in the final.
 export async function propagateMatchResults(
   match: Match,
   results: Record<string, number>,
@@ -169,7 +168,7 @@ export async function propagateMatchResults(
     return;
   }
 
-  // Generic fallback (R0, future loser bracket)
+  // R0 → R1
   if (match.advance_to === 'F') {
     await fillPlayers(['F'], advancers);
   } else {
@@ -182,8 +181,8 @@ export async function propagateMatchResults(
   }
 }
 
-// Swap two players between groups — or, if the source match already has
-// results, just rename p1 → p2 in that match (transferring the score).
+// Swap two players between groups. If the first match already has results,
+// p2 takes p1's place and score there instead.
 export async function swapBracketPlayers(
   p1: string, matchId1: string,
   p2: string, matchId2: string,

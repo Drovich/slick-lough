@@ -1,4 +1,4 @@
-// ⬇️ Update this file each year for the new edition
+// Updated for each edition
 export const EVENT = {
   edition: 6,
   subtitle: "6e édition de l'évènement estival préféré des français·es",

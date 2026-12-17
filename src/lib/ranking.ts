@@ -58,8 +58,8 @@ export function computeLotteryPoints(sortedItems: RawRanking[]): number[] {
   return pts;
 }
 
-// Shared pipeline: mid-ranked list → per-person lottery probability (%)
-// Applies the workshop ×2 bonus individually (not to tied partners).
+// Mid-ranked list → lottery probability (%) per person.
+// The workshop ×2 bonus applies to the person only, not to tied partners.
 export function lotteryProbs(midRanked: RawRanking[], atelierSet: Set<string>) {
   const basePts = computeLotteryPoints(midRanked);
   const pts = basePts.map((p, i) => atelierSet.has(midRanked[i].username) ? p * 2 : p);

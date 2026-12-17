@@ -1,6 +1,5 @@
-// Compresse les photos de galerie vers public/images/
-// Usage : node scripts/compress-images.js
-// À relancer chaque fois que tu ajoutes de nouvelles photos dans src/assets/images/
+// Compresses gallery photos from src/assets/images/ into public/images/.
+// Run after adding photos: node scripts/compress-images.js
 
 import sharp from 'sharp';
 import fs from 'node:fs';
@@ -11,7 +10,7 @@ const DEST = 'public/images';
 const MAX_WIDTH = 1200;
 const QUALITY = 78;
 
-// Fichiers à garder dans src/assets/ (utilisés par le composant <Image> d'Astro)
+// Used by Astro's <Image>, kept in src/assets/
 const EXCLUDE = ['pano_20210522_111202-min.jpg', 'mario.png'];
 
 fs.mkdirSync(DEST, { recursive: true });

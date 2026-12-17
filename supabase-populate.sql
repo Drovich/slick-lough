@@ -1,8 +1,6 @@
--- Populate test data for Slick Lough
--- Run in Supabase SQL Editor after supabase-schema.sql
+-- Test data, to run after supabase-schema.sql
 
--- ── Participants ───────────────────────────────────────────────────────────────
--- (all participants across all events, with gender)
+-- Participants
 insert into participants (username, gender) values
   ('Adrien',      'M'),
   ('Basile',      'M'),
@@ -38,9 +36,7 @@ insert into participants (username, gender) values
   ('Héloïse',     'F')
 on conflict (username) do update set gender = excluded.gender;
 
--- ── Trail results ─────────────────────────────────────────────────────────────
--- Tied positions: Bérénice & Lucien = 12.5 → both stored as 12 (mid-rank computed by app)
---                Marius & Chloé = 14.5 → both stored as 14
+-- Trail. Ties share the same position; the app turns them into mid-ranks.
 insert into results_trail (participant_username, position) values
   ('Adrien',      1),
   ('Basile',      2),
@@ -59,13 +55,7 @@ insert into results_trail (participant_username, position) values
   ('Chloé',       14)
 on conflict (participant_username) do update set position = excluded.position;
 
--- ── Mario Kart results ────────────────────────────────────────────────────────
--- Tied positions stored as the lower of the two:
--- Lucien & Diane = 3.5 → 3
--- Gaspard & Raphaël = 5.5 → 5
--- Samuel…Victor…Elsa = 11 → 11
--- Xavier…Basile = 17 → 17
--- Agathe…Héloïse = 25.5 → 25
+-- Mario Kart
 insert into results_mario_kart (participant_username, position) values
   ('Oscar',      1),
   ('Paul',       2),
@@ -98,24 +88,20 @@ insert into results_mario_kart (participant_username, position) values
   ('Marius',     25)
 on conflict (participant_username) do update set position = excluded.position;
 
--- ── Blocs — override ranking ──────────────────────────────────────────────────
--- Stored as fractional positions (numeric) in the override table.
--- The app uses this directly when non-empty.
--- Mid-rank positions: Fabien & Agathe = 2.5, Henri & Basile = 5.5,
---   Lucien & Chloé = 8.5, Cyril & Étienne & Diane = 11, Marius & Noé = 13.5
+-- Blocs, as a manual override (ties stored at the bottom of the tie)
 insert into blocs_override (participant_username, position) values
   ('Gaspard',     1),
-  ('Fabien',      3),   -- 2.5 displayed as 3rd (tied 2nd-3rd)
+  ('Fabien',      3),
   ('Agathe',      3),
   ('Ivan',        4),
-  ('Henri',       6),   -- 5.5 → tied 5th-6th
+  ('Henri',       6),
   ('Basile',      6),
   ('Joël',        7),
-  ('Lucien',      9),   -- 8.5 → tied 8th-9th
+  ('Lucien',      9),
   ('Chloé',       9),
-  ('Cyril',       12),  -- 11 → tied 10th-11th-12th
+  ('Cyril',       12),
   ('Étienne',     12),
   ('Diane',       12),
-  ('Marius',      14),  -- 13.5 → tied 13th-14th
+  ('Marius',      14),
   ('Noé',         14)
 on conflict (participant_username) do update set position = excluded.position;

@@ -5,7 +5,7 @@ import Layout from '../layouts/Layout.astro';
 <Layout title="La Compét'" description="La compétition en direct — Slick Lough">
   <div class="page-container max-w-4xl">
 
-    <!-- ── Header ──────────────────────────────────────────────────── -->
+    <!-- Header -->
     <div class="flex items-start justify-between mb-8 gap-3 flex-wrap">
       <h1 class="page-title mb-0">La Compét'</h1>
       <div class="flex flex-col items-end gap-1.5">
@@ -32,7 +32,7 @@ import Layout from '../layouts/Layout.astro';
       <p class="text-sm text-amber-700 mt-1">Bravo à nos méritant·e·s Gagnant·e·s !!</p>
     </div>
 
-    <!-- ── Ranking tabs ────────────────────────────────────────────── -->
+    <!-- Ranking tabs -->
     <div class="overflow-x-auto mb-6 -mx-4 px-4">
       <div class="flex gap-1 bg-gray-100 rounded-lg p-1 min-w-max" role="tablist">
         <button class="res-tab-btn tab-btn" role="tab" aria-selected="true" data-tab="trail">Trail</button>
@@ -198,7 +198,7 @@ import Layout from '../layouts/Layout.astro';
       </div>
     </div>
 
-    <!-- ── Entry section ───────────────────────────────────────────── -->
+    <!-- Entry section -->
     <div class="border-t border-gray-200 pt-8">
 
       <!-- Logged out: compact login -->
@@ -277,7 +277,7 @@ import Layout from '../layouts/Layout.astro';
   import { weightedRandom, resolveGroupDraw } from '../lib/lottery';
   import { generateBracket, propagateMatchResults, swapBracketPlayers } from '../lib/bracket';
 
-  // ── State ─────────────────────────────────────────────────────────
+  // State
   const COMBINED_CATEGORIES = ['vitesse', 'sportif', 'technique', 'super_combine'];
   const RESULT_TABLES = { trail: 'results_trail', mk: 'results_mario_kart' };
 
@@ -305,7 +305,7 @@ import Layout from '../layouts/Layout.astro';
     return Object.fromEntries(participants.map(p => [p.username, p.atelier]));
   }
 
-  // ── Ranking tabs ──────────────────────────────────────────────────
+  // Ranking tabs
   function activateTab(btn) {
     document.querySelectorAll('.res-tab-btn').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
     document.querySelectorAll('.res-tab-content').forEach(t => t.classList.add('hidden'));
@@ -313,14 +313,13 @@ import Layout from '../layouts/Layout.astro';
   }
   document.querySelectorAll('.res-tab-btn').forEach(btn => btn.addEventListener('click', () => activateTab(btn)));
 
-  // Deep-link support: /resultats#mk (used by the mario-kart/trail/blocs pages)
-  // opens directly on that tab instead of the Trail default
+  // Deep link: /resultats#mk opens the MK tab
   if (location.hash) {
     const hashTab = document.querySelector(`.res-tab-btn[data-tab="${CSS.escape(location.hash.slice(1))}"]`);
     if (hashTab) activateTab(hashTab);
   }
 
-  // ── Table renderers ───────────────────────────────────────────────
+  // Table renderers
   function rankTable(rows, myUsername = null) {
     if (!rows.length) return '<p class="text-gray-400 text-sm">Aucun résultat pour l\'instant.</p>';
     return `<table class="w-full"><tbody>
@@ -353,7 +352,7 @@ import Layout from '../layouts/Layout.astro';
     </tbody></table>`;
   }
 
-  // Small note + admin toggle for the gender correction ("la magie")
+  // Gender correction ("la magie") status + admin toggle
   function genderCorrectionNote(rawRankings, eventName, isAdmin) {
     const enabled = genderCorrEnabled[eventName] !== false;
     const toggleBtn = isAdmin
@@ -645,7 +644,7 @@ import Layout from '../layouts/Layout.astro';
     return html + '</tbody></table>';
   }
 
-  // ── Preserve open edit forms (and typed input) across re-renders ──
+  // Keep open edit forms and typed input across re-renders
   function editFieldKey(el) {
     return (el.name || el.className.split(' ')[0]) + (el.dataset.bloc ? `-${el.dataset.bloc}` : '');
   }
@@ -697,7 +696,7 @@ import Layout from '../layouts/Layout.astro';
     restoreEditState(state);
   }
 
-  // ── Delegated clicks: inline edits ────────────────────────────────
+  // Inline edits (delegated clicks)
   document.addEventListener('click', async e => {
     const accRow = e.target.closest('[data-acc]');
     if (accRow) { document.getElementById(accRow.dataset.acc)?.classList.toggle('hidden'); return; }
@@ -813,7 +812,7 @@ import Layout from '../layouts/Layout.astro';
     }
   });
 
-  // ── Inline add-participant (arbitre/admin) ────────────────────────
+  // Add a participant inline (arbitre/admin)
   document.addEventListener('submit', async e => {
     const form = e.target.closest('.add-participant-row');
     if (!form) return;
@@ -854,7 +853,7 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Data loading ──────────────────────────────────────────────────
+  // Data loading
   async function loadAll() {
     const [t, m, br, bd, ov, p, comb, lw, cfg, mkr, mkm] = await Promise.all([
       supabase.from('results_trail').select('participant_username,position').order('position'),
@@ -888,15 +887,15 @@ import Layout from '../layouts/Layout.astro';
   }
 
   function isLocked() {
-    if (Object.values(lotteryWinners).some(Boolean)) return true; // post-draw: everyone locked
+    if (Object.values(lotteryWinners).some(Boolean)) return true; // after the draw
     if (!adminLockLevel) return false;
     const s = getSession();
     if (s?.role === 'admin') return false;
     if (adminLockLevel === 'all') return true;
-    return !s || s.role === 'participant'; // 'participants' lock: guests + participants
+    return !s || s.role === 'participant';
   }
 
-  // ── Lottery draw ──────────────────────────────────────────────────
+  // Lottery draw
   function blacklistedSet() {
     return new Set(participants.filter(p => p.blacklisted).map(p => p.username));
   }
@@ -931,15 +930,15 @@ import Layout from '../layouts/Layout.astro';
       return;
     }
 
-    // Blacklisted are excluded; each person can win at most one lottery
+    // One prize per person, blacklisted excluded
     const globalExcluded = new Set([...blacklistedSet()]);
 
-    // Phase 1: Super combiné (independent draw)
+    // 1. Super combiné
     const superProbs = combinedEventProbs(combinedData.super_combine).filter(p => !globalExcluded.has(p.username));
     const superWinner = superProbs.length ? weightedRandom(superProbs) : null;
     if (superWinner) globalExcluded.add(superWinner);
 
-    // Phase 2: the three pair combos, drawn simultaneously
+    // 2. The three pair combos, drawn together
     const combined = resolveGroupDraw([
       { key: 'vitesse',   probs: combinedEventProbs(combinedData.vitesse).filter(p => !globalExcluded.has(p.username)) },
       { key: 'sportif',   probs: combinedEventProbs(combinedData.sportif).filter(p => !globalExcluded.has(p.username)) },
@@ -947,7 +946,7 @@ import Layout from '../layouts/Layout.astro';
     ]);
     Object.values(combined).filter(Boolean).forEach(w => globalExcluded.add(w));
 
-    // Phase 3: the three single events, drawn simultaneously
+    // 3. The three single events, drawn together
     const events = resolveGroupDraw([
       { key: 'trail', probs: eventProbs(trailData, genderCorrEnabled.trail !== false).filter(p => !globalExcluded.has(p.username)) },
       { key: 'mk',    probs: eventProbs(mkData,    genderCorrEnabled.mk    !== false).filter(p => !globalExcluded.has(p.username)) },
@@ -1035,9 +1034,7 @@ import Layout from '../layouts/Layout.astro';
     panel.classList.remove('hidden');
   }
 
-  // Each lock button writes both to competition_config (drives the UI banner
-  // via isLocked()) and to role_locks (the real, RLS-enforced lock — this is
-  // what actually blocks writes at the database level).
+  // competition_config drives the banner, role_locks is what RLS enforces
   document.getElementById('lock-participants-btn')?.addEventListener('click', async () => {
     await Promise.all([
       supabase.from('competition_config').upsert({ key: 'admin_lock', value: 'participants' }, { onConflict: 'key' }),
@@ -1077,7 +1074,7 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Global render ─────────────────────────────────────────────────
+  // Render
   function renderStandings() {
     renderEventStandings();
 
@@ -1116,7 +1113,7 @@ import Layout from '../layouts/Layout.astro';
 
     renderMKBracket();
 
-    renderWinners(); // last, so all tables exist
+    renderWinners(); // needs the tables above
   }
 
   function renderCombinedTable(elId, data) {
@@ -1131,14 +1128,14 @@ import Layout from '../layouts/Layout.astro';
     el.innerHTML = rankTable(rows, getSession()?.username);
   }
 
-  // ── Realtime ──────────────────────────────────────────────────────
+  // Realtime
   const liveDot   = document.getElementById('live-dot');
   const liveLabel = document.getElementById('live-label');
   function setLive(ok) {
     liveDot.className = `w-2 h-2 rounded-full ${ok ? 'bg-vert animate-pulse' : 'bg-red-400'}`;
     liveLabel.textContent = ok ? 'En direct' : 'Hors ligne';
   }
-  // Debounce: a burst of events (e.g. the echo of our own write) → one reload
+  // A burst of events (including our own writes) triggers a single reload
   let loadTimer = null;
   function scheduleLoad() {
     clearTimeout(loadTimer);
@@ -1154,7 +1151,7 @@ import Layout from '../layouts/Layout.astro';
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, scheduleLoad));
   channel.subscribe(s => setLive(s === 'SUBSCRIBED'));
 
-  // ── UI helpers ────────────────────────────────────────────────────
+  // UI helpers
   function showMsg(el, text, isError = false) {
     el.textContent = text;
     el.className = `text-xs rounded-lg px-3 py-1.5 mb-3 ${isError
@@ -1164,7 +1161,7 @@ import Layout from '../layouts/Layout.astro';
     setTimeout(() => el.classList.add('hidden'), 4000);
   }
 
-  // ── Login ─────────────────────────────────────────────────────────
+  // Login
   document.getElementById('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     const role     = document.getElementById('login-role').value;
@@ -1187,7 +1184,6 @@ import Layout from '../layouts/Layout.astro';
   document.getElementById('logout-btn').addEventListener('click', async () => { await clearSession(); location.reload(); });
   document.getElementById('bottom-logout-btn')?.addEventListener('click', async () => { await clearSession(); location.reload(); });
 
-  // Creates the participant if unknown (the 200 cap is enforced by a DB trigger)
   async function ensureParticipant(username) {
     const { data: existing } = await supabase.from('participants').select('username').eq('username', username).maybeSingle();
     if (existing) return true;
@@ -1196,9 +1192,8 @@ import Layout from '../layouts/Layout.astro';
     return true;
   }
 
-  // ── Combobox ──────────────────────────────────────────────────────
-  // inputEl: visible text input · hiddenEl: selected value · dropdownEl: list
-  // getOptions(): current options · onCreate(text): optional "Créer…" handler
+  // Combobox
+  // onCreate(text) is optional and adds a "Créer…" entry
   function setupCombobox(inputEl, hiddenEl, dropdownEl, getOptions, onCreate) {
     let closeTimer = null;
 
@@ -1241,7 +1236,7 @@ import Layout from '../layouts/Layout.astro';
     });
   }
 
-  // ── Post-login UI ─────────────────────────────────────────────────
+  // Post-login UI
   function showEditSection(session) {
     document.getElementById('login-section').classList.add('hidden');
 
@@ -1268,7 +1263,7 @@ import Layout from '../layouts/Layout.astro';
     }
   }
 
-  // ── Combined rankings ─────────────────────────────────────────────
+  // Combined rankings
   function blocsAsRankings() {
     if (blocsOverride.length) {
       return blocsOverride.map(r => ({ username: r.participant_username, rank: r.position }));
@@ -1304,7 +1299,7 @@ import Layout from '../layouts/Layout.astro';
     saveCombined('super_combine', computeCombined([trailRankings(), mkRankings(), blocsAsRankings()],
       [genderCorrEnabled.trail, genderCorrEnabled.mk, genderCorrEnabled.blocs], rankingCtx())));
 
-  // ── MK bracket rendering ──────────────────────────────────────────
+  // MK bracket rendering
   function renderMKBracket() {
     const s = getSession();
     const isEditor = s?.role === 'admin' || s?.role === 'arbitre';
@@ -1315,8 +1310,7 @@ import Layout from '../layouts/Layout.astro';
     const isRegistration = mkPhase === 'registration';
     regSection?.classList.toggle('hidden', !isRegistration);
     bracketView?.classList.toggle('hidden', isRegistration);
-    // The bracket stays above the standings until the tournament is over AND
-    // its ranking has been synced (i.e. the finalists appear in the MK results)
+    // Bracket stays on top until the final is synced into the MK results
     const finalMatch = mkMatches.find(m => m.bracket === 'final');
     const synced = mkPhase === 'completed' && !!finalMatch
       && (finalMatch.players || []).filter(Boolean)
@@ -1471,7 +1465,7 @@ import Layout from '../layouts/Layout.astro';
     container.innerHTML = html;
   }
 
-  // ── MK registration handlers ──────────────────────────────────────
+  // MK registration handlers
   document.getElementById('mk-register-btn')?.addEventListener('click', async () => {
     const s = getSession();
     if (!s) return;
@@ -1508,7 +1502,7 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Bracket generation ────────────────────────────────────────────
+  // Bracket generation
   document.getElementById('mk-generate-btn')?.addEventListener('click', async () => {
     const s = getSession();
     if (!s || (s.role !== 'admin' && s.role !== 'arbitre')) return;
@@ -1529,7 +1523,7 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Match result entry ────────────────────────────────────────────
+  // Match result entry
   let mkActiveMatchId = null;
 
   document.addEventListener('click', e => {
@@ -1570,7 +1564,7 @@ import Layout from '../layouts/Layout.astro';
     modal.classList.remove('hidden');
   }
 
-  // ── Player swap handlers ──────────────────────────────────────────
+  // Player swap handlers
   document.addEventListener('click', async e => {
     if (e.target.closest('#mk-swap-cancel-btn')) {
       document.getElementById('mk-swap-panel')?.classList.add('hidden');
@@ -1662,9 +1656,9 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Admin: sync bracket → results_mario_kart ──────────────────────
-  // Final gives positions 1–4; then per WB round (last first), all 3rds share
-  // one tied position and all 4ths the next block — the lottery handles ties.
+  // Admin: sync bracket → results_mario_kart
+  // Final → positions 1–4. Then, round by round from the last, all 3rds
+  // share one position and all 4ths the next one.
   document.getElementById('mk-sync-results-btn')?.addEventListener('click', async () => {
     const finalMatch = mkMatches.find(m => m.bracket === 'final');
     if (!finalMatch || finalMatch.status !== 'completed') {
@@ -1707,7 +1701,7 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Admin: reset bracket ──────────────────────────────────────────
+  // Admin: reset bracket
   document.getElementById('mk-reset-bracket-btn')?.addEventListener('click', async () => {
     if (!confirm('Réinitialiser l\'arbre du tournoi ? Les inscriptions seront conservées.')) return;
     await supabase.from('mk_matches').delete().neq('id', '');
@@ -1718,7 +1712,7 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Admin: toggle format (standard ↔ short final) ─────────────────
+  // Admin: toggle short final
   document.getElementById('mk-toggle-format-btn')?.addEventListener('click', async () => {
     const s = getSession();
     if (s?.role !== 'admin') return;
@@ -1742,9 +1736,7 @@ import Layout from '../layouts/Layout.astro';
     await loadAll();
   });
 
-  // ── Combobox init: add-to-MK ───────────────────────────────────────
-  // Lists unregistered participants; typing a name that matches no one
-  // offers "✚ Créer « X »" — creates the participant, then registers them.
+  // Add to MK: unregistered participants, or create a new one
   setupCombobox(
     document.getElementById('mk-add-input'),
     document.getElementById('mk-add-hidden'),
@@ -1760,7 +1752,7 @@ import Layout from '../layouts/Layout.astro';
     }
   );
 
-  // ── Init ──────────────────────────────────────────────────────────
+  // Init
   const session = getSession();
   if (session) showEditSection(session);
   loadAll();

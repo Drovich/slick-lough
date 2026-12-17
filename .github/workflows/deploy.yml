@@ -1,4 +1,4 @@
-name: Build & Deploy vers OVH
+name: Build & deploy to OVH
 
 on:
   push:
@@ -12,16 +12,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Récupère le code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Installe Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
 
-      - name: Installe les dépendances
+      - name: Install dependencies
         run: npm ci
 
       - name: Build Astro
@@ -30,7 +30,7 @@ jobs:
           PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
           PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
 
-      - name: Déploie vers OVH via FTP
+      - name: Deploy over FTP
         run: |
           sudo apt-get install -y lftp
           lftp -c "
