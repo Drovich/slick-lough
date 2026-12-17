@@ -19,3 +19,8 @@ npm-debug.log*
 # OS
 .DS_Store
 Thumbs.db
+
+# Supabase backups: personal data and Auth password hashes
+archives/
+*.backup.gz
+*.storage.zip
