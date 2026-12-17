@@ -114,7 +114,7 @@ import Layout from '../layouts/Layout.astro';
   import { supabase, saved } from '../lib/supabase';
   import { login, getSession, clearSession, syncSession } from '../lib/session';
   import { esc } from '../lib/utils';
-  import { computeBlocsScores } from '../lib/ranking';
+  import { computeBlocsScores, rankBlocsScores } from '../lib/ranking';
 
   function showMsg(el, text, isError = false) {
     el.textContent = text;
@@ -294,9 +294,8 @@ import Layout from '../layouts/Layout.astro';
       supabase.from('results_blocs').select('participant_username,bloc_id,topped'),
       supabase.from('blocs').select('id,points'),
     ]);
-    const scores = computeBlocsScores(bl || [], res || []);
-    return Object.entries(scores).sort(([, a], [, b]) => b - a)
-      .map(([username, score], i) => ({ username, score: Math.round(score), position: i + 1 }));
+    return rankBlocsScores(computeBlocsScores(bl || [], res || []))
+      .map(r => ({ username: r.username, score: r.score, position: r.pos }));
   }
 
   async function renderOverrideSection() {

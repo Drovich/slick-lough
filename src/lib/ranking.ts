@@ -142,10 +142,10 @@ export function computeCombined(
   const totals: Record<string, number> = {};
   normalizedPerEvent.forEach(ev => ev.forEach(r => { totals[r.username] = (totals[r.username] || 0) + r.norm; }));
   const nEvents = eventRankings.length;
-  return Object.entries(totals)
-    .map(([username, sum]) => ({ username, value: sum / nEvents }))
-    .sort((a, b) => a.value - b.value)
-    .map((r, i) => ({ participant_username: r.username, position: i + 1, rank_value: Math.round(r.value * 100) / 100 }));
+  const sorted = Object.entries(totals)
+    .map(([username, sum]) => ({ participant_username: username, rank_value: Math.round(sum / nEvents * 100) / 100 }))
+    .sort((a, b) => a.rank_value - b.rank_value);
+  return withTiePos(sorted, r => r.rank_value).map(({ pos, ...r }) => ({ ...r, position: pos }));
 }
 
 // Bouldering scores: each problem's points are split among its toppers
@@ -161,4 +161,12 @@ export function computeBlocsScores(
     toppers.forEach(r => { scores[r.participant_username] = (scores[r.participant_username] ?? 0) + share; });
   });
   return scores;
+}
+
+// Bouldering scores rounded and sorted best first; equal scores share a position
+export function rankBlocsScores(scores: Record<string, number>) {
+  const sorted = Object.entries(scores)
+    .map(([username, score]) => ({ username, score: Math.round(score) }))
+    .sort((a, b) => b.score - a.score);
+  return withTiePos(sorted, r => r.score);
 }

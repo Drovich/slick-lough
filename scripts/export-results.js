@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { computeBlocsScores, withTiePos } from '../src/lib/ranking.ts';
+import { computeBlocsScores, rankBlocsScores } from '../src/lib/ranking.ts';
 
 const [file, year] = process.argv.slice(2);
 if (!file || !year) {
@@ -39,10 +39,8 @@ function blocsRanking() {
   if (override.length) return byPosition(override);
   const blocs = table('blocs').map(b => ({ id: Number(b.id), points: Number(b.points) }));
   const results = table('results_blocs').map(r => ({ ...r, bloc_id: Number(r.bloc_id), topped: r.topped === 't' }));
-  const scores = Object.entries(computeBlocsScores(blocs, results))
-    .map(([name, score]) => ({ name, score: Math.round(score) }))
-    .sort((a, b) => b.score - a.score);
-  return withTiePos(scores, r => r.score).map(({ name, score, pos }) => ({ name, position: pos, score }));
+  return rankBlocsScores(computeBlocsScores(blocs, results))
+    .map(r => ({ name: r.username, position: r.pos, score: r.score }));
 }
 
 const combined = {};

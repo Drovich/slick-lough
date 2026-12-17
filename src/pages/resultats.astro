@@ -290,7 +290,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
   import { login, getSession, clearSession, syncSession } from '../lib/session';
   import { esc, safeId } from '../lib/utils';
   import {
-    withTiePos, toMidRanks, lotteryProbs, computeAdjusted, computeCombined, computeBlocsScores,
+    withTiePos, toMidRanks, lotteryProbs, computeAdjusted, computeCombined, computeBlocsScores, rankBlocsScores,
   } from '../lib/ranking';
   import { weightedRandom, resolveGroupDraw } from '../lib/lottery';
   import { generateBracket, propagateMatchResults, swapBracketPlayers } from '../lib/bracket';
@@ -628,11 +628,9 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
       });
 
     } else {
-      const blocsScores = computeBlocsScores(blocs, blocsData);
-      const sorted = Object.entries(blocsScores).sort(([, a], [, b]) => b - a);
-      const withPos = withTiePos(sorted.map(([username, score]) => ({ username, score })), r => r.score);
+      const withPos = rankBlocsScores(computeBlocsScores(blocs, blocsData));
 
-      if (!locked && session?.role === 'participant' && !sorted.some(([u]) => u === session.username)) {
+      if (!locked && session?.role === 'participant' && !withPos.some(r => r.username === session.username)) {
         const user = session.username;
         const acid = `ba-${safeId(user)}`;
         const p = pMap[user] || {};
@@ -648,7 +646,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
           ${editable ? `data-acc="${acid}"` : ''}>
           <td class="py-2.5 pr-3 text-sm font-mono text-gray-400 w-8">${r.pos}</td>
           <td class="py-2.5 font-medium text-sm">${esc(r.username)}${userBadges(p)}</td>
-          <td class="py-2.5 text-sm text-gray-500 text-right">${Math.round(r.score)} pts</td>
+          <td class="py-2.5 text-sm text-gray-500 text-right">${r.score} pts</td>
           <td class="py-2.5 pl-1 w-5 text-gray-300 text-xs">${editable ? '▾' : ''}</td>
         </tr>`;
         if (editable) html += buildBlocAccordion(r.username, acid, p, userBlocsMap[r.username] || {});
@@ -809,10 +807,8 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
     const enableOverrideBtn = e.target.closest('.enable-override-btn');
     if (enableOverrideBtn) {
       if (!confirm('Activer le classement manuel ? Il sera initialisé depuis les scores actuels.')) return;
-      const scores = computeBlocsScores(blocs, blocsData);
-      const sorted = Object.entries(scores).sort(([, a], [, b]) => b - a);
-      if (!sorted.length) { alert('Aucun résultat de blocs pour générer un classement manuel.'); return; }
-      const ranked = withTiePos(sorted.map(([username, score]) => ({ username, score })), r => r.score);
+      const ranked = rankBlocsScores(computeBlocsScores(blocs, blocsData));
+      if (!ranked.length) { alert('Aucun résultat de blocs pour générer un classement manuel.'); return; }
       const insertRows = ranked.map(r => ({ participant_username: r.username, position: r.pos }));
       if (!saved(await supabase.from('blocs_override').delete().neq('participant_username', ''))) return;
       if (!saved(await supabase.from('blocs_override').insert(insertRows))) return;
@@ -1274,8 +1270,7 @@ const pastYears = Object.keys(import.meta.glob('../data/results/*.json'))
     if (blocsOverride.length) {
       return blocsOverride.map(r => ({ username: r.participant_username, rank: r.position }));
     }
-    const scores = computeBlocsScores(blocs, blocsData);
-    return Object.entries(scores).sort(([, a], [, b]) => b - a).map(([username], i) => ({ username, rank: i + 1 }));
+    return rankBlocsScores(computeBlocsScores(blocs, blocsData)).map(r => ({ username: r.username, rank: r.pos }));
   }
 
   function trailRankings() { return trailData.map(r => ({ username: r.participant_username, rank: r.position })); }

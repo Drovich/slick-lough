@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toMidRanks, withTiePos, computeLotteryPoints, lotteryProbs,
-  applyGenderCorrection, computeAdjusted, computeCombined, computeBlocsScores,
+  applyGenderCorrection, computeAdjusted, computeCombined, computeBlocsScores, rankBlocsScores,
 } from '../src/lib/ranking.ts';
 import { resolveGroupDraw } from '../src/lib/lottery.ts';
 
@@ -46,9 +46,15 @@ test('probabilities add up to 100', () => {
 
 test('combined ranking keeps only people present in every event', () => {
   const ctx = { genderMap: {}, atelierSet: new Set<string>() };
-  const out = computeCombined([ranks(['a', 1], ['b', 2], ['c', 3]), ranks(['b', 1], ['a', 2], ['d', 3])], null, ctx);
-  assert.deepEqual(out.map(r => r.participant_username).sort(), ['a', 'b']);
+  const out = computeCombined([ranks(['a', 1], ['b', 2], ['c', 3]), ranks(['a', 1], ['b', 2], ['d', 3])], null, ctx);
+  assert.deepEqual(out.map(r => r.participant_username), ['a', 'b']);
   assert.deepEqual(out.map(r => r.position), [1, 2]);
+});
+
+test('combined ties share a position', () => {
+  const ctx = { genderMap: {}, atelierSet: new Set<string>() };
+  const out = computeCombined([ranks(['a', 1], ['b', 2], ['c', 3]), ranks(['b', 1], ['a', 2], ['c', 3])], null, ctx);
+  assert.deepEqual(out.map(r => r.position), [1, 1, 3]);
 });
 
 test('bouldering points are split among toppers', () => {
@@ -62,6 +68,11 @@ test('bouldering points are split among toppers', () => {
     ],
   );
   assert.deepEqual(scores, { a: 500, b: 1500 });
+});
+
+test('equal bouldering scores share a position', () => {
+  const out = rankBlocsScores({ a: 610, b: 1000, c: 610.0000001, d: 160 });
+  assert.deepEqual(out.map(r => [r.username, r.pos]), [['b', 1], ['a', 2], ['c', 2], ['d', 4]]);
 });
 
 test('a person wins at most one category per draw', () => {
