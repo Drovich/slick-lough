@@ -2,9 +2,9 @@
 export const EVENT = {
   edition: 7,
   subtitle: "7e édition de l'évènement estival préféré des français·es",
-  // Shows "en préparation" notices; set to false once date and programme are settled
+  // Shows "en préparation" notices; set to false once the programme is settled
   wip: true,
-  date: "Été 2027", // full text, e.g. "Samedi 1er août 2026"
+  date: "Samedi 3 et dimanche 4 juillet 2027", // full text, e.g. "Samedi 1er août 2026"
   lieu: "Mézin (Lot-et-Garonne)",
   adresse: "2990 route de Nérac, Lieu dit Bacala, 47170 Mézin",
   framaformUrl: "", // registration form, empty until open
